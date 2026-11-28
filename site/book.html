@@ -852,8 +852,9 @@ async function joinWl(){
     const w=WINS.find(x=>x[0]===wlWin);
     el('wlBox').classList.add('hidden');
     el('wlDone').innerHTML='<b>You&rsquo;re on the waitlist.</b><br>'+escH(dayWords())+
-      (wlWin!=='any'?', '+w[1].toLowerCase():'')+'. I&rsquo;ve emailed you a confirmation at '+escH(body.email)+
-      '. If a time opens up, you&rsquo;ll hear from me straight away.';
+      (wlWin!=='any'?', '+w[1].toLowerCase():'')+'. '+(data.emailed===false
+        ? 'If a time opens up, you&rsquo;ll hear from me at '+escH(body.email)+' straight away.'
+        : 'I&rsquo;ve emailed you a confirmation at '+escH(body.email)+'. If a time opens up, you&rsquo;ll hear from me straight away.');
     el('wlDone').classList.remove('hidden');
     try{gtag('event','waitlist_join',{window:wlWin})}catch(e){}
   }catch(e){

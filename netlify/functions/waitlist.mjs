@@ -54,10 +54,12 @@ export default async (request, context) => {
   try {
     if (body.action === 'join') {
       const { entry, updated, waiting } = await join(body, { store, availability, toE164 });
+      // They are on the list either way; the page only promises an email if one went.
+      let emailed = true;
       try {
         await mail({ kind: 'joined', entry, updated, waiting });
-      } catch (err) { console.error('waitlist joined email failed:', err.message); }
-      return json(200, { ok: true, day: entry.day, window: entry.window, updated });
+      } catch (err) { emailed = false; console.error('waitlist joined email failed:', err.message); }
+      return json(200, { ok: true, day: entry.day, window: entry.window, updated, emailed });
     }
     if (body.action === 'leave') {
       const { removed } = await leave(body, { store });

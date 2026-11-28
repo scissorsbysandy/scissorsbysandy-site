@@ -174,6 +174,37 @@ check('daylight-saving day is 23 hours', Date.parse(r.to) - Date.parse(r.from) =
   check('unconfigured mailer does nothing, quietly', !threw);
 }
 
+/* ---- an email that fails is tried again, never lost ---- */
+{
+  const d = fresh();
+  OPEN = { CUT: [] };
+  await join(MIKE, d);
+  OPEN = { CUT: [at('14:30')] };
+  let down = true; const got = [];
+  const flaky = async (m) => { if (down && m.kind === 'opening') throw new Error('Zapier down'); got.push(m); };
+  let rep = await sweep({ ...d, mail: flaky });
+  check('failed email is counted, Sandy not told', rep.failed === 1 && got.length === 0, JSON.stringify(rep));
+  down = false;
+  rep = await sweep({ ...d, mail: flaky });
+  check('next check sends it', got.filter(m => m.kind === 'opening').length === 1 && got.some(m => m.kind === 'notifiedShop'), JSON.stringify(got.map(m => m.kind)));
+  got.length = 0;
+  await sweep({ ...d, mail: flaky });
+  check('and only once', got.length === 0);
+}
+
+/* ---- the mailer keeps trying ---- */
+{
+  const { makeMailer } = await import('../netlify/shared/waitlist.mjs');
+  let calls = 0;
+  const m = makeMailer({ url: 'https://hook.example/x', key: 'k', pause: async () => {}, fetchImpl: async () => { calls++; if (calls < 3) throw new Error('reset'); return { ok: true }; } });
+  await m({ kind: 'joined' });
+  check('mailer retries through two failures', calls === 3, calls);
+  calls = 0;
+  const dead = makeMailer({ url: 'https://hook.example/x', key: 'k', pause: async () => {}, fetchImpl: async () => { calls++; return { ok: false, status: 503 }; } });
+  let threw = false; try { await dead({ kind: 'joined' }); } catch { threw = true; }
+  check('gives up after 4 tries and says so', threw && calls === 4, calls);
+}
+
 /* ---- a write collision is retried, not lost ---- */
 {
   const d = fresh();
