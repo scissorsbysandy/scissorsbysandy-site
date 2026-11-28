@@ -263,12 +263,33 @@ export async function sweep({ store, availability, mail, phonesBooked = null, no
       return changed ? entries : null;
     });
 
+    const sent = [], failed = [];
     for (const n of toSend) {
-      try { await mail({ kind: 'opening', ...n }); report.notified.push({ day, id: n.entry.id, times: n.times }); }
-      catch (err) { console.error('waitlist email failed:', err.message); }
+      try { await mail({ kind: 'opening', ...n }); sent.push(n); report.notified.push({ day, id: n.entry.id, times: n.times }); }
+      catch (err) { failed.push(n); console.error('waitlist email failed:', err.message); }
     }
-    if (toSend.length) {
-      try { await mail({ kind: 'notifiedShop', day, count: toSend.length, times: [...new Set(toSend.flatMap(n => n.times))].sort(), entries: toSend.map(n => n.entry) }); }
+    // An email that could not be sent is not forgotten: those times are taken
+    // back out of the entry's record, so the next check (5 minutes later) sees
+    // them as new again and tries once more.
+    if (failed.length) {
+      report.failed = (report.failed || 0) + failed.length;
+      try {
+        await update(store, day, (entries) => {
+          let changed = false;
+          for (const f of failed) {
+            const e = entries.find(x => x.id === f.entry.id);
+            if (!e) continue;
+            const retry = new Set(f.times);
+            e.seen = (e.seen || []).filter(t => !retry.has(t));
+            e.notified = Math.max(0, (e.notified || 1) - 1);
+            changed = true;
+          }
+          return changed ? entries : null;
+        });
+      } catch (err) { console.error('waitlist retry bookkeeping failed:', err.message); }
+    }
+    if (sent.length) {
+      try { await mail({ kind: 'notifiedShop', day, count: sent.length, times: [...new Set(sent.flatMap(n => n.times))].sort(), entries: sent.map(n => n.entry) }); }
       catch (err) { console.error('waitlist shop email failed:', err.message); }
     }
   }
@@ -282,14 +303,21 @@ export async function sweep({ store, availability, mail, phonesBooked = null, no
  * shop's own Gmail like every other booking email. The key proves it is us:
  * the hook address alone would let anyone send mail in Sandy's name.
  */
-export function makeMailer({ url, key, fetchImpl = fetch, site = 'https://scissorsbysandy.com', testTo = '' }) {
+export function makeMailer({ url, key, fetchImpl = fetch, site = 'https://scissorsbysandy.com', testTo = '', tries = 4, pause = (ms) => new Promise(r => setTimeout(r, ms)) }) {
   return async (msg) => {
     if (!url || !key) { console.log('waitlist mail not configured; would send', msg.kind); return; }
-    const res = await fetchImpl(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sbs_key: key, site, ...(testTo ? { sbs_test_to: testTo } : {}), ...msg }),
-    });
-    if (!res.ok) throw new Error('waitlist mail hook -> ' + res.status);
+    const body = JSON.stringify({ sbs_key: key, site, ...(testTo ? { sbs_test_to: testTo } : {}), ...msg });
+    // A hiccup at Zapier must not cost a client their email: try again, waiting
+    // a little longer each time, before giving up and letting the caller react.
+    let last;
+    for (let i = 0; i < tries; i++) {
+      try {
+        const res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+        if (res.ok) return;
+        last = new Error('waitlist mail hook -> ' + res.status);
+      } catch (err) { last = err; }
+      if (i < tries - 1) await pause(500 * 3 ** i);          // 0.5s, 1.5s, 4.5s
+    }
+    throw last;
   };
 }
