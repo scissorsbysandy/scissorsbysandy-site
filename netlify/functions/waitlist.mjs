@@ -15,7 +15,7 @@
  */
 import { getStore } from '@netlify/blobs';
 import { availability, phonesBooked, toE164 } from './square.mjs';
-import { join, leave, sweep, makeMailer } from '../shared/waitlist.mjs';
+import { join, leave, sweep, forgetSeen, makeMailer } from '../shared/waitlist.mjs';
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status,
@@ -63,10 +63,17 @@ export default async (request, context) => {
       const { removed } = await leave(body, { store });
       return json(200, { removed });
     }
-    // For checking a preview by hand: look for openings now, on this deploy's
-    // own list. Needs the same key the email workflow checks.
-    if (body.action === 'sweep' && process.env.WAITLIST_MAIL_KEY && body.key === process.env.WAITLIST_MAIL_KEY) {
+    // Testing a preview end to end. Previews have their own list and send every
+    // email to the test inbox, so these touch no client. The live site refuses
+    // them unless the workflow's key is given.
+    const keyOk = !!process.env.WAITLIST_MAIL_KEY && body.key === process.env.WAITLIST_MAIL_KEY;
+    if (body.action === 'sweep' && (!live || keyOk)) {
       return json(200, await sweep({ store, availability, phonesBooked, mail }));
+    }
+    // Preview only: forget what an entry has already been told about, so the
+    // next check treats every open time that day as new and emails it.
+    if (body.action === 'test-forget' && !live) {
+      return json(200, await forgetSeen(body, { store }));
     }
     return json(400, { error: 'Unknown action' });
   } catch (err) {

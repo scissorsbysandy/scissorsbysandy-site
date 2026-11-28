@@ -183,6 +183,17 @@ export async function leave({ day, id, token }, { store }) {
   return { removed: !!found, entry: found };
 }
 
+/** Testing only: make every open time that day look new to this entry. */
+export async function forgetSeen({ day, phone }, { store }) {
+  if (!DAY_RE.test(String(day || ''))) throw bad('Please choose a day');
+  let n = 0;
+  await update(store, day, (entries) => {
+    for (const e of entries) if (!phone || e.phone === phone) { e.seen = []; e.window = 'any'; n++; }
+    return n ? entries : null;
+  });
+  return { reset: n };
+}
+
 /** Someone booked that day: they no longer need the list for it. */
 export async function removeBooked({ day, phone }, { store }) {
   if (!DAY_RE.test(String(day || '')) || !phone) return 0;
