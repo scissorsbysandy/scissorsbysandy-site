@@ -37,6 +37,9 @@ const WEB_BOOKING_NOTE = 'Booked on scissorsbysandy.com';
 // Sandy sees it on the appointment before she checks them out. The webhook
 // reads the bracketed stamp to stay quiet about the note change itself.
 const PAID_MARK = 'PAID AHEAD';
+// The same idea for a client paying from their phone once the visit has
+// started ("Pay for today's visit"). Either mark means: don't charge them.
+const PAID_TODAY_MARK = 'PAID ONLINE';
 const SITE = 'https://scissorsbysandy.com';
 const ALERT_URL = process.env.SBS_ALERT_URL;
 
@@ -533,7 +536,37 @@ async function rescheduleBooking({ bookingId, phone, service, services, startAt 
  * matched back to its appointment. Once matched, the booking's seller note says
  * PAID AHEAD and Sandy gets an alert, so nobody is charged twice at the chair.
  */
-const isPaid = (b) => String(b?.seller_note || '').includes(PAID_MARK);
+const isPaid = (b) => {
+  const note = String(b?.seller_note || '');
+  return note.includes(PAID_MARK) || note.includes(PAID_TODAY_MARK);
+};
+
+/* ---------- the shop's calendar day ------------------------------------- */
+/* "Today" means today in Old Bridge, not on the server's clock (UTC), or a
+   6:30 PM visit would count as tomorrow by 7 PM. */
+const SHOP_TZ = 'America/New_York';
+function shopDate(when) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SHOP_TZ, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date(when));
+}
+/** Midnight at the shop today, as a real instant (ISO). */
+function shopMidnightISO(now = Date.now()) {
+  const day = shopDate(now);                                    // e.g. 2026-11-30
+  const offsetAt = (t) => {
+    const off = new Intl.DateTimeFormat('en-US', { timeZone: SHOP_TZ, timeZoneName: 'shortOffset' })
+      .formatToParts(new Date(t)).find(x => x.type === 'timeZoneName')?.value || 'GMT-5';
+    const m = off.match(/GMT([+-])(\d{1,2})(?::(\d\d))?/);
+    return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0)) : -300;
+  };
+  // Guess with midday's offset, then correct with the offset at the guess, so
+  // the two daylight-saving days still land on the real midnight.
+  const base = Date.parse(day + 'T00:00:00Z');
+  let t = base - offsetAt(Date.parse(day + 'T12:00:00Z')) * 60000;
+  t = base - offsetAt(t) * 60000;
+  return new Date(t).toISOString();
+}
+const hasStarted = (b) => Date.parse(b.start_at) <= Date.now();
+const isTodayAtShop = (b) => shopDate(b.start_at) === shopDate(Date.now());
 const dollars = (cents) => '$' + (Number(cents || 0) / 100).toFixed(2).replace(/\.00$/, '');
 
 function whenText(startAt) {
@@ -543,10 +576,13 @@ function whenText(startAt) {
   });
 }
 
-function payNote(customer, booking) {
+function payNote(customer, booking, today = false) {
   const who = [customer?.given_name, customer?.family_name].filter(Boolean).join(' ').trim();
   const when = whenText(booking.start_at);
-  return ('Paid ahead' + (who ? ' for ' + who : '') + ': appointment ' + when + ' with Sandy').slice(0, 500);
+  // The email workflow reads these first words: "Paid ahead" gets no thank-you
+  // (the visit hasn't happened), "Paid for today's visit" does.
+  const lead = today ? "Paid for today's visit" : 'Paid ahead';
+  return (lead + (who ? ' for ' + who : '') + ': appointment ' + when + ' with Sandy').slice(0, 500);
 }
 
 /** Paid pay-ahead orders from the last 120 days, keyed by booking id. Read only. */
@@ -590,7 +626,11 @@ async function markPaid(booking, order) {
   const tip = order.total_tip_money?.amount ?? 0;
   const amount = dollars(total - tip) + (tip ? ` + ${dollars(tip)} tip` : '');
   const stamp = new Date().toISOString();
-  const line = `${PAID_MARK} ${amount} online. Don't charge at checkout. [paid ${stamp} order ${order.id}]`;
+  // Paid once the visit had started: "Pay for today's visit".
+  const after = Date.parse(order.created_at || stamp) >= Date.parse(booking.start_at);
+  const line = after
+    ? `${PAID_TODAY_MARK} ${amount} for today's visit. Don't charge at checkout. [paid ${stamp} order ${order.id}]`
+    : `${PAID_MARK} ${amount} online. Don't charge at checkout. [paid ${stamp} order ${order.id}]`;
   const note = [booking.seller_note, line].filter(Boolean).join('\n');
   await square('/v2/bookings/' + encodeURIComponent(booking.id), {
     method: 'PUT',
@@ -607,8 +647,10 @@ async function markPaid(booking, order) {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          text: `Paid ahead: ${who} paid ${amount} for ${whenText(booking.start_at)}. Don't charge them at checkout.`,
-          headline: 'Paid ahead', client: who, startAt: booking.start_at,
+          text: after
+            ? `Paid online: ${who} paid ${amount} for today's visit (${whenText(booking.start_at)}). Don't charge them at checkout.`
+            : `Paid ahead: ${who} paid ${amount} for ${whenText(booking.start_at)}. Don't charge them at checkout.`,
+          headline: after ? 'Paid online' : 'Paid ahead', client: who, startAt: booking.start_at,
           status: booking.status, bookingId: booking.id,
         }),
       });
@@ -626,6 +668,41 @@ async function checkPaid(bookingId) {
   return true;
 }
 
+/**
+ * Has this client already paid Sandy today, in the chair (Tap to Pay, a card on
+ * file, cash rung up)? Square's checkout from the appointment puts the client
+ * on the order, so look for a completed, paid order of theirs since midnight
+ * that isn't one of this site's own payment links. Read only.
+ */
+async function paidAtShopToday(customerId, bookingId) {
+  if (!customerId) return false;
+  try {
+    const { locationId } = await setup();
+    const res = await square('/v2/orders/search', {
+      method: 'POST',
+      body: {
+        location_ids: [locationId],
+        query: {
+          filter: {
+            customer_filter: { customer_ids: [customerId] },
+            state_filter: { states: ['COMPLETED'] },
+            date_time_filter: { created_at: { start_at: shopMidnightISO() } },
+          },
+        },
+        limit: 50,
+      },
+    });
+    return (res.orders || []).some(o =>
+      (o.tenders || []).length > 0 &&
+      Number(o.total_money?.amount || 0) > 0 &&
+      o.reference_id !== bookingId);
+  } catch {
+    // If Square can't answer, don't block the client; the PAID ONLINE note and
+    // Sandy's alert still stop a second charge at the chair.
+    return false;
+  }
+}
+
 async function payLink({ bookingId, phone }) {
   const booking = await getBooking(bookingId);
   const customer = await assertOwner(booking, phone);
@@ -633,16 +710,22 @@ async function payLink({ bookingId, phone }) {
   if (booking.status !== 'ACCEPTED' && booking.status !== 'PENDING') {
     throw Object.assign(new Error('This appointment is no longer booked'), { status: 400 });
   }
-  if (new Date(booking.start_at).getTime() <= Date.now()) {
-    throw Object.assign(new Error('This appointment has already started'), { status: 400 });
+  // Once the visit has started, the client can still pay from their phone, the
+  // same day only ("Pay for today's visit"). An older visit goes through Sandy.
+  const today = hasStarted(booking);
+  if (today && !isTodayAtShop(booking)) {
+    throw Object.assign(new Error('That visit was on an earlier day, so please call or text Sandy at (848) 230-5995'), { status: 400 });
   }
   const { locationId } = await setup();
+  // If Sandy has already checked them out in the chair, a second charge is the
+  // worst thing this button could do. Say so instead of making a link.
+  if (today && await paidAtShopToday(customer.id, booking.id)) return { paid: true, atShop: true };
   const buyerEmail = (await getNotifyEmail(customer.id)) || customer.email_address || '';
   const { payment_link } = await square('/v2/online-checkout/payment-links', {
     method: 'POST',
     body: {
       idempotency_key: crypto.randomUUID(),
-      description: 'Pay ahead for booking ' + booking.id,
+      description: (today ? "Today's visit, booking " : 'Pay ahead for booking ') + booking.id,
       order: {
         location_id: locationId,
         reference_id: booking.id,
@@ -653,7 +736,7 @@ async function payLink({ bookingId, phone }) {
       checkout_options: {
         allow_tipping: true,
         ask_for_shipping_address: false,
-        redirect_url: SITE + '/book.html?paid=' + encodeURIComponent(booking.id),
+        redirect_url: SITE + '/book.html?paid=' + encodeURIComponent(booking.id) + (today ? '&today=1' : ''),
       },
       // The client's own email, so the receipt reaches them and Square files
       // the payment under the client it already knows rather than a new one.
@@ -663,7 +746,7 @@ async function payLink({ bookingId, phone }) {
       },
       // Printed at the top of the receipt and on the payment in Square, so it
       // says who it is for, what, and when.
-      payment_note: payNote(customer, booking),
+      payment_note: payNote(customer, booking, today),
     },
   });
   return { url: payment_link.url || payment_link.long_url };
@@ -793,12 +876,15 @@ async function findBookings({ phone, name }) {
   const { locationId } = await setup();
   const now = Date.now();
   const DAY = 86400000;
+  // From midnight at the shop, so a visit that started earlier today is found
+  // too, for "Pay for today's visit". Nothing from an earlier day is shown.
+  const from = Date.parse(shopMidnightISO(now));
   const out = [];
   for (const c of mine) {
     // Square lists at most 31 days per request; three windows reach 90 days out.
     for (let w = 0; w < 3; w++) {
-      const min = new Date(now + w * 30 * DAY).toISOString();
-      const max = new Date(now + (w + 1) * 30 * DAY).toISOString();
+      const min = new Date(from + w * 30 * DAY).toISOString();
+      const max = new Date(from + (w + 1) * 30 * DAY).toISOString();
       let cursor = '';
       do {
         const q = new URLSearchParams({ location_id: locationId, customer_id: c.id,
@@ -807,12 +893,13 @@ async function findBookings({ phone, name }) {
         const res = await square('/v2/bookings?' + q.toString());
         for (const b of res.bookings || []) {
           if (b.status !== 'ACCEPTED' && b.status !== 'PENDING') continue;
-          if (new Date(b.start_at).getTime() <= now) continue;
+          if (Date.parse(b.start_at) < from) continue;
           const segs = b.appointment_segments || [];
           out.push({
             id: b.id,
             raw: b,
             startAt: b.start_at,
+            started: Date.parse(b.start_at) <= now,
             services: segs.map(s => s.service_variation_id),
             minutes: segs.reduce((n, s) => n + (s.duration_minutes || 0), 0),
           });
@@ -835,6 +922,11 @@ async function findBookings({ phone, name }) {
         const o = orders.get(b.id);
         if (o) { await markPaid(b.raw, o); b.paid = true; }
       } catch { /* a lookup must not fail over this */ }
+    }
+    // A visit already under way: if Sandy has checked them out in the chair,
+    // say so, rather than offer to take the money a second time.
+    if (!b.paid && b.started) {
+      b.paidAtShop = await paidAtShopToday(b.raw.customer_id, b.id);
     }
     delete b.raw;
   }

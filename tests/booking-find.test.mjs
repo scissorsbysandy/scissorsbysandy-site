@@ -116,7 +116,7 @@ const BOOKED=[{id:'BK_OLD',startAt:SOON,minutes:60,
   await page.fill('#fph','7325550101'); await page.fill('#fnm','Pat');
   await page.click('#findBtn'); await page.waitForTimeout(500);
   const txt=await page.locator('#upcoming').innerText();
-  check('inside the 1-hour cutoff it says to call or text', /call or text Sandy/.test(txt) && !/Reschedule/.test(txt), txt);
+  check('inside the 1-hour cutoff it says to call or text', /call or text (Sandy|me)/.test(txt) && !/Reschedule/.test(txt) && !/Cancel/.test(txt), txt);
   await ctx.close();
 }
 

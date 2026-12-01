@@ -11,3 +11,11 @@
 # Serve the links exactly as written.
 [build.processing.html]
   pretty_urls = false
+
+# scissorsbysandy.com/pay: the short address Sandy gives a client in the chair.
+# Opens the booking page ready to pay for today's visit.
+[[redirects]]
+  from = "/pay"
+  to = "/book.html?pay=1"
+  status = 302
+  force = true

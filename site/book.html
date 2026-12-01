@@ -295,6 +295,17 @@ body{background:var(--cream);color:var(--ink);font-family:var(--sans);font-weigh
 .up-opts{display:flex;gap:.6rem}
 .up-opts .up-pay{flex:1}
 .up-optnote{margin-top:.5rem;font-size:.72rem;color:rgba(214,214,204,.75);text-align:center}
+/* today's visit: pay from the chair */
+.up-amt{margin-top:.7rem;font-size:.85rem;color:#fff}
+.up-amt span{color:rgba(214,214,204,.8)}
+.up-today .btn{width:100%;margin-top:.8rem}
+.up-today .btn[disabled]{opacity:.7;cursor:wait}
+.up-fine{margin-top:.55rem;font-size:.72rem;line-height:1.5;color:rgba(214,214,204,.78);text-align:center;text-wrap:balance}
+.up-fine a{color:var(--gold)}
+.up-msg{margin-top:.7rem;font-size:.8rem;line-height:1.5;color:#FFD2CC}
+.up-msg a{color:var(--gold)}
+.up-sec{margin-top:1.6rem}
+.upcoming h3+.up-card{border-top:none;padding-top:0;margin-top:0}
 .pay-now #cardNow{width:100%;margin-top:1.1rem}
 .up-saved{font-size:.85rem;color:#2f7a45;margin-top:1rem}
 .sheet{position:fixed;inset:0;background:rgba(10,20,32,.62);display:flex;align-items:flex-end;justify-content:center;z-index:50}
@@ -914,6 +925,8 @@ function check(){
     (rescheduleId || okEmail(el('em').value)));
 }
 const KEY='sbs_client';
+// scissorsbysandy.com/pay lands here with ?pay=1: a client in the chair, paying.
+const PAY_MODE=(function(){try{return new URLSearchParams(location.search).get('pay')==='1'}catch(e){return false}})();
 const BKEY='sbs_bookings';
 // Policy: how close to the appointment a client may still change it themselves.
 // Booksy's setting is 1 hour. Change this one number if the policy changes.
@@ -922,23 +935,61 @@ let rescheduleId=null;
 // The appointment being moved, so every step can say which one it is.
 let movingFrom=null;
 
+/** Same calendar day at the shop. */
+function shopToday(iso){
+  const a=shopParts(new Date(iso)), b=shopParts(new Date());
+  return a.y===b.y && a.mo===b.mo && a.d===b.d;
+}
+/** A visit that is under way, or starts within the hour: "Pay for today's visit". */
+function isTodayVisit(b){
+  return shopToday(b.startISO) && (new Date(b.startISO).getTime()-Date.now())/3600000<=CUTOFF_HOURS;
+}
 function getBookings(){
   let a=[]; try{a=JSON.parse(localStorage.getItem(BKEY)||'[]')}catch(e){}
   const now=Date.now();
-  return a.filter(b=>new Date(b.startISO).getTime()>now)
+  // Upcoming visits, plus one that started earlier today (so the client can pay
+  // for it from the chair). Anything from an earlier day drops off.
+  return a.filter(b=>new Date(b.startISO).getTime()>now || shopToday(b.startISO))
           .sort((x,y)=>new Date(x.startISO)-new Date(y.startISO));
 }
 function putBookings(a){try{localStorage.setItem(BKEY,JSON.stringify(a))}catch(e){}}
 function startISO(){return shopISO(day.getFullYear(),day.getMonth(),day.getDate(),slot)}
 
+/** Today's visit: one button to pay from the chair, with a tip if they like. */
+function todayCard(b){
+  const names=(b.svcNames&&b.svcNames.length)?listNames(b.svcNames):(b.svcName||'Appointment');
+  const d=new Date(b.startISO);
+  const when='Today at '+fmtRange(shopMin(d), b.min||0);
+  let body;
+  if(b.paid){
+    body='<div class="up-paid">&#10003; Paid. Thank you!</div>';
+  } else if(b.paidAtShop){
+    body='<div class="up-paid">&#10003; You&rsquo;re all checked out. Thank you!</div>';
+  } else {
+    body=(b.price?'<div class="up-amt">$'+b.price+' <span>plus a tip, if you&rsquo;d like</span></div>':'')+
+      '<button class="btn btn-gold" type="button" onclick="payToday(\''+b.id+'\',this)">Pay for Today&rsquo;s Visit</button>'+
+      '<div class="up-fine">Secure checkout by Square: Apple&nbsp;Pay, Google&nbsp;Pay or card.</div>'+
+      '<div class="up-fine">Buying a product, or getting a discount? Settle up with me in the chair.</div>'+
+      '<div class="up-msg" role="alert"></div>';
+    if(new Date(b.startISO).getTime()>Date.now()){
+      body+='<div class="up-late">Need to change it? Within an hour of your appointment, please call or text me at '+
+        '<a href="tel:+18482305995">(848) 230-5995</a>.</div>';
+    }
+  }
+  return '<div class="up-card up-today" id="card-'+b.id+'"><div class="up-svc">'+names+'</div>'+
+         '<div class="up-when">'+when+'</div>'+body+'</div>';
+}
 function renderUpcoming(){
-  const list=getBookings(), box=el('upcoming');
+  const all=getBookings(), box=el('upcoming');
+  const today=all.filter(isTodayVisit), list=all.filter(b=>!isTodayVisit(b));
   const ft=el('findToggle');
-  if(ft) ft.innerHTML=(list.length?'Don’t see your appointment?':'Already have an appointment?')+
-    ' <b>Find it to move or cancel</b>';
-  if(!list.length){box.classList.add('hidden'); return}
+  if(ft) ft.innerHTML=(PAY_MODE && !today.length)
+    ? 'Here to pay for today’s visit? <b>Find your appointment</b>'
+    : (all.length?'Don’t see your appointment?':'Already have an appointment?')+' <b>Find it to move, cancel or pay</b>';
+  if(!all.length){box.classList.add('hidden'); return}
   box.classList.remove('hidden');
-  box.innerHTML='<h3>Your Upcoming '+(list.length>1?'Appointments':'Appointment')+'</h3>'+
+  box.innerHTML=(today.length?'<h3>Today&rsquo;s Visit</h3>'+today.map(todayCard).join(''):'')+
+    (list.length?'<h3'+(today.length?' class="up-sec"':'')+'>Your Upcoming '+(list.length>1?'Appointments':'Appointment')+'</h3>':'')+
     list.map(b=>{
       const d=new Date(b.startISO);
       const when=d.toLocaleDateString('en-US',{timeZone:SHOP_TZ,weekday:'long',month:'long',day:'numeric'})+
@@ -1079,8 +1130,41 @@ async function payAhead(id,btn){
 function markPaidLocal(id){
   putBookings(getBookings().map(b=>b.id===id?Object.assign({},b,{paid:true}):b));
 }
+/* ---------- pay for today's visit (from the chair) ---------- */
+/* The same Square checkout as Pay Ahead, once the visit is under way. The
+   booking function refuses if Sandy has already checked them out, so the
+   client can never be charged twice. */
+async function payToday(id,btn){
+  const card=el('card-'+id), msg=card&&card.querySelector('.up-msg');
+  const say=h=>{ if(msg) msg.innerHTML=h; };
+  const phone=savedPhone();
+  if(!phone){
+    say('Please tap <b>Find it to move, cancel or pay</b> below and enter your number, or pay me in the chair.');
+    return;
+  }
+  const label=btn.innerHTML;
+  btn.disabled=true; btn.textContent='Opening secure checkout\u2026'; say('');
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({action:'paylink',bookingId:id,phone:phone})});
+    const data=await r.json().catch(function(){return{}});
+    if(!r.ok) throw new Error(data.error||'That did not go through');
+    if(data.atShop){
+      putBookings(getBookings().map(b=>b.id===id?Object.assign({},b,{paidAtShop:true}):b));
+      renderUpcoming(); return;
+    }
+    if(data.paid){ markPaidLocal(id); renderUpcoming(); return; }
+    if(!data.url) throw new Error('That did not go through');
+    location.href=data.url;
+  }catch(e){
+    btn.disabled=false; btn.innerHTML=label;
+    say(escH(e.message)+'. Nothing was charged. Try again, or pay me in the chair.');
+  }
+}
 async function returnFromCheckout(){
-  const id=new URLSearchParams(location.search).get('paid'); if(!id) return;
+  const qs=new URLSearchParams(location.search);
+  const id=qs.get('paid'); if(!id) return;
+  const forToday=qs.get('today')==='1';
   try{history.replaceState(null,'',location.pathname)}catch(e){}
   try{
     // Square sends the client back a few seconds before it has finished
@@ -1097,7 +1181,9 @@ async function returnFromCheckout(){
     if(r.ok && data.paid){
       markPaidLocal(id); renderUpcoming();
       box.classList.remove('hidden');
-      box.insertAdjacentHTML('afterbegin','<div class="pay-thanks">Thank you, you\u2019re all paid. See you soon.</div>');
+      box.insertAdjacentHTML('afterbegin','<div class="pay-thanks">'+(forToday
+        ? 'Thank you, you\u2019re all paid. It was great having you in the chair today.'
+        : 'Thank you, you\u2019re all paid. See you soon.')+'</div>');
     } else {
       // Square can take a moment to record it. Say so rather than claim it failed.
       el('findMsg').textContent='';
@@ -1201,11 +1287,15 @@ async function findMine(){
     const counts=[]; if(known) svcs.forEach(s=>{const g=counts.find(x=>x.svc===s); g?g.qty++:counts.push({svc:s,qty:1})});
     return {id:b.id, svcIds:known?svcs.map(s=>s.id):[],
             svcNames:known?counts.map(g=>g.qty>1?g.svc.name+' × '+g.qty:g.svc.name):['Appointment'],
-            price:known?svcs.reduce((n,s)=>n+s.price,0):0, min:b.minutes||0, startISO:b.startAt, paid:!!b.paid};
+            price:known?svcs.reduce((n,s)=>n+s.price,0):0, min:b.minutes||0, startISO:b.startAt, paid:!!b.paid,
+            paidAtShop:!!b.paidAtShop};
   });
   if(!found.length){
-    msg.innerHTML='I couldn’t find an upcoming appointment under that number and name. '+
-      'Please call or text Sandy at <a href="tel:+18482305995">(848) 230-5995</a>.';
+    msg.innerHTML=(PAY_MODE
+      ? 'I couldn’t find a visit for today under that number and name. You can pay me in the chair, '+
+        'or call or text <a href="tel:+18482305995">(848) 230-5995</a>.'
+      : 'I couldn’t find an upcoming appointment under that number and name. '+
+        'Please call or text Sandy at <a href="tel:+18482305995">(848) 230-5995</a>.');
     return;
   }
   const ids=new Set(found.map(b=>b.id));
@@ -1217,6 +1307,11 @@ async function findMine(){
                                                ph:phone, em:d.em||''}))}catch(e){}
   msg.textContent=''; el('findForm').classList.add('hidden');
   renderUpcoming();
+  const todayFound=found.find(isTodayVisit);
+  if(PAY_MODE && !todayFound){
+    el('upcoming').insertAdjacentHTML('afterbegin','<div class="up-late" style="margin:0 0 1rem">I don’t see a visit for today '+
+      'under that number. You can pay me in the chair, or call or text <a href="tel:+18482305995">(848) 230-5995</a>.</div>');
+  }
   el('upcoming').scrollIntoView({behavior:'smooth',block:'start'});
 }
 function alertLine(id,msg){
@@ -1357,6 +1452,17 @@ function go(n){
 renderCats(); renderUpcoming(); returnFromCheckout();
 // "Change or cancel" and "Pay ahead or save a card" in Sandy's booking emails
 // land here with ?find=1: open the find-my-appointment form straight away.
+// scissorsbysandy.com/pay: show today's visit if this phone already knows it,
+// otherwise open the find form so they can look it up.
+(function payLinkIn(){
+  try{
+    if(!PAY_MODE || new URLSearchParams(location.search).get('paid')) return;
+    const t=getBookings().find(isTodayVisit);
+    if(t){ el('upcoming').scrollIntoView({block:'start'}); return; }
+    if(el('findForm').classList.contains('hidden')) toggleFind();
+    el('findToggle').scrollIntoView({block:'center'});
+  }catch(e){}
+})();
 (function findLink(){
   try{
     if(new URLSearchParams(location.search).get('find')!=='1') return;
