@@ -969,7 +969,7 @@ function todayCard(b){
     body=(b.price?'<div class="up-amt">$'+b.price+' <span>plus a tip, if you&rsquo;d like</span></div>':'')+
       '<button class="btn btn-gold" type="button" onclick="payToday(\''+b.id+'\',this)">Pay for Today&rsquo;s Visit</button>'+
       '<div class="up-fine">Secure checkout by Square: Apple&nbsp;Pay, Google&nbsp;Pay or card.</div>'+
-      '<div class="up-fine">Buying a product, or getting a discount? Settle up with me in the chair.</div>'+
+      '<div class="up-fine">Buying a product or using a discount? Pay me in the chair.</div>'+
       '<div class="up-msg" role="alert"></div>';
     if(new Date(b.startISO).getTime()>Date.now()){
       body+='<div class="up-late">Need to change it? Within an hour of your appointment, please call or text me at '+
