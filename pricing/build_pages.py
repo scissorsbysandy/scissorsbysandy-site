@@ -859,7 +859,7 @@ def build():
          f"- Book online: {booking.absolute(D)}",
          "- Website: https://scissorsbysandy.com/",
          "- Walk-ins: no, by appointment only",
-         "- Change or cancel: online on the booking page up to an hour before the appointment (Find it to move or cancel); inside that hour, call or text (848) 230-5995",
+         "- Change or cancel: online on the booking page (Find it to move or cancel), or call or text (848) 230-5995",
          "- Paying: at the visit, or optionally ahead online; a card can also be saved for checkout. No deposits or cancellation fees on regular appointments (only The Wedding Party package is held with a deposit)",
          "- Languages: English and Spanish",
          "- Woman-owned: yes",
