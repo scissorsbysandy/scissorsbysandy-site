@@ -997,7 +997,7 @@ function renderUpcoming(){
       const hrs=(d.getTime()-Date.now())/3600000;
       let acts;
       if(hrs<=CUTOFF_HOURS){
-        acts='<div class="up-late">Within '+CUTOFF_HOURS+' hour of your appointment, please call or text Sandy at '+
+        acts='<div class="up-late">Within '+CUTOFF_HOURS+' hour of your appointment, please call or text me at '+
           '<a href="tel:+18482305995">(848) 230-5995</a>.</div>';
       } else if(b.paid){
         // Paid visits are refunded by Sandy, so cancelling goes through her.
