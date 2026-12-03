@@ -1,15 +1,21 @@
 // Buying a gift certificate online, against a pretend Square, store and mailbox.
-import { createGift, settle, sweepGifts, readOrder, isRef, newRef } from '../netlify/shared/gift.mjs';
+import { createGift, settle, sweepGifts, readOrder, isRef, newRef, validThroughFrom, nextSerial } from '../netlify/shared/gift.mjs';
+import { renderCertificate, certificatePdf, CERT_TEXT } from '../netlify/shared/certificate.mjs';
 
 let bad = 0;
 const check = (l, c, d = '') => { if (!c) { bad++; console.log(`FAIL  ${l}`); if (d) console.log('        ' + String(d).slice(0, 300)); } else console.log(`PASS  ${l}`); };
 
 function memoryStore() {
-  const m = new Map();
+  const m = new Map(); let n = 0;
   return {
     m,
-    async get(k) { return m.has(k) ? JSON.parse(m.get(k)) : null; },
-    async setJSON(k, v, o = {}) { if (o.onlyIfNew && m.has(k)) return { modified: false }; m.set(k, JSON.stringify(v)); return { modified: true }; },
+    async get(k) { return m.has(k) ? JSON.parse(m.get(k).v) : null; },
+    async getWithMetadata(k) { return m.has(k) ? { data: JSON.parse(m.get(k).v), etag: m.get(k).e } : null; },
+    async setJSON(k, v, o = {}) {
+      if (o.onlyIfNew && m.has(k)) return { modified: false };
+      if (o.onlyIfMatch && (!m.has(k) || m.get(k).e !== o.onlyIfMatch)) return { modified: false };
+      m.set(k, { v: JSON.stringify(v), e: 'e' + (++n) }); return { modified: true };
+    },
     async delete(k) { m.delete(k); },
     async list() { return { blobs: [...m.keys()].map((key) => ({ key })) }; },
   };
@@ -69,6 +75,11 @@ check('paid: page sees it', a.paid && b.paid && a.service === 'The Majesty Hot T
 check('emails go exactly once, even when page and sweep race', mails.length === 1, mails.length);
 check('the email has what Sandy needs', mails[0]?.kind === 'gift' && mails[0].gift.email === 'jane@example.com' && mails[0].gift.paidAmount === 7500 && mails[0].gift.message === 'For his birthday');
 check('the page never gets the email or phone back', !('email' in a) && !('phone' in a));
+const g = mails[0]?.gift || {};
+check('the certificate is numbered from SBS-W001', g.serial === 'SBS-W001' && a.serial === 'SBS-W001', g.serial);
+check('valid two years from the purchase', g.validThrough === 'December 2, 2028', g.validThrough);
+check('the email attaches the certificate, png and pdf, behind a secret key',
+  /\/api\/gift-cert\?ref=GIFT-[A-Z2-9]{8}&k=[0-9a-f]{32}&f=png$/.test(g.certPng || '') && g.certPdf === g.certPng.replace('f=png', 'f=pdf'), g.certPng);
 await settle(r.ref, { square, store, mail });
 check('asking again sends nothing more', mails.length === 1);
 
@@ -79,14 +90,35 @@ paid = true;
 let threw = false;
 try { await settle(r2.ref, { square, store: store2, mail: async () => { throw new Error('zapier down'); } }); } catch { threw = true; }
 check('email failure surfaces', threw);
+const firstTry = await store2.get(r2.ref);
 const rep = await sweepGifts({ square, store: store2, mail });
 check('the sweep sends it on the next pass', rep.sent.includes(r2.ref) && mails.length === 1, JSON.stringify(rep));
+check('a retry keeps the same certificate number', firstTry.serial && mails[0].gift.serial === firstTry.serial, firstTry.serial);
 
 /* ---- abandoned checkouts are forgotten ---- */
 const store3 = memoryStore(); paid = false;
 const r3 = await createGift(BUY, { square, setup, store: store3, site: 'https://scissorsbysandy.com', now: () => new Date('2026-12-01T00:00:00Z') });
 const rep3 = await sweepGifts({ square, store: store3, mail, now: () => new Date('2026-12-05T00:00:00Z') });
 check('an unpaid checkout older than 3 days is dropped', rep3.forgotten === 1 && !(await store3.get(r3.ref)));
+
+/* ---- numbering under a race ---- */
+const store4 = memoryStore();
+const nums = await Promise.all([1, 2, 3, 4, 5].map(() => nextSerial(store4)));
+check('five at once get five different numbers', new Set(nums).size === 5, nums.join(','));
+check('dates round the shop day, not UTC', validThroughFrom('2026-12-03T03:30:00Z') === 'December 2, 2028');
+
+/* ---- the certificate itself ---- */
+for (const name of Object.keys(CERT_TEXT)) {
+  let ok = true;
+  try { await renderCertificate({ serviceName: name, to: 'Christopher Montgomery-Alvarez', serial: 'SBS-W123', validThrough: 'September 30, 2028' }); } catch (e) { ok = false; console.log(e.message); }
+  check(`certificate draws for ${name}, longest name and date`, ok);
+}
+const png = await renderCertificate({ serviceName: 'The Majesty Hot Towel Shave', to: 'Dad', serial: 'SBS-W001', validThrough: 'December 2, 2028' });
+check('certificate is the approved size, 1933 x 1195', png.readUInt32BE(16) === 1933 && png.readUInt32BE(20) === 1195);
+const pdf = await certificatePdf(png);
+const { PDFDocument } = await import('pdf-lib');
+const sz = (await PDFDocument.load(pdf)).getPage(0).getSize();
+check('pdf prints at the true trim size, 6.44 x 3.98 in', Math.abs(sz.width / 72 - 6.443) < 0.01 && Math.abs(sz.height / 72 - 3.983) < 0.01, JSON.stringify(sz));
 
 if (bad) { console.log(`\n${bad} FAILED`); process.exit(1); }
 console.log('\nall gift tests passed');

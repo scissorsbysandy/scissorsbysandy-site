@@ -204,7 +204,7 @@ GIFT = dict(
     steps=[
         ("Choose the service", "Any service on my menu, or a package. Not sure? Tell me who it's for and I'll help you pick."),
         ("Buy it here, or call or text me", "Pay online on this page and give me the name to put on it. Or call or text (848) 230-5995."),
-        ("Print it or forward it", "I email the certificate to you, ready to print or to forward. Printed certificates are also ready at the shop."),
+        ("Print it or forward it", "Bought here, it comes to your email the moment you pay, made out and ready to print or forward. Printed certificates are also ready at the shop."),
         ("They book when they're ready", "Online at scissorsbysandy.com, or by call or text. It's valid for two years from purchase."),
     ],
     ideas=[
@@ -218,7 +218,7 @@ GIFT = dict(
     quotes=["Jon D."],
     faq=[
       ("Can I give any service?", "Yes. Each certificate is made out for one service from my menu, or a package, with the name of the person you're giving it to."),
-      ("How do I get one?", "Buy it right here on this page, or call or text me at (848) 230-5995. I'll make it out and email it to you, ready to print or to forward. Printed certificates are also ready at the shop."),
+      ("How do I get one?", "Buy it right here on this page and it comes to your email the moment you pay, made out with their name and ready to print or to forward. Or call or text me at (848) 230-5995. Printed certificates are also ready at the shop."),
       ("How do I pay?", "Online on this page, by card, Apple Pay or Google Pay. If you'd rather pay in person, call or text me and pick it up at the shop."),
       ("How long is it valid?", "Two years from the purchase date."),
       ("Is the price printed on it?", "No. The certificate names the service, never the price."),
@@ -281,8 +281,8 @@ GIFT_JS = """  <script>
       var who = r.firstName || mine.firstName, svc = r.service || mine.service, to = r.to || mine.to;
       done.innerHTML = '<h3>Thank you' + (who ? ', ' + esc(who) : '') + '.</h3>' +
         '<p>Your gift certificate' + (svc ? ' for <b>' + esc(svc) + '</b>' : '') + (to ? ', made out to <b>' + esc(to) + '</b>,' : '') +
-        ' is paid. I&rsquo;ll make it out and email it to you within a day, ready to print or forward.</p>' +
-        '<p>Your receipt is on its way to your inbox too.</p>' +
+        ' is paid. It&rsquo;s on its way to your inbox now, ready to print or forward.</p>' +
+        '<p>Don&rsquo;t see it in a few minutes? Check your spam folder, or text me at <a href="sms:+18482305995">(848) 230-5995</a>.</p>' +
         '<p><a class="btn btn-line-dark" href="/gift-certificates/#buy">Buy Another</a></p>';
       if (window.gtag && !mine.counted) { gtag('event', 'gift_purchase', { service: svc || '' }); try { mine.counted = true; sessionStorage.setItem('sbs_gift', JSON.stringify(mine)); } catch (_) {} }
     }
@@ -813,7 +813,7 @@ def build():
 
 <section id="buy">
   <h2 class="sec-head">Buy Online</h2>
-  <p class="sec-sub">Pay here, and I&rsquo;ll email it to you</p>
+  <p class="sec-sub">Pay here, and it comes straight to your inbox</p>
   <form class="gift-form" id="giftForm" novalidate>
     <div class="field"><label for="gService">Service</label>
       <select id="gService" name="service" required>
@@ -828,7 +828,7 @@ def build():
     </div>
     <div class="field"><label for="gEm">Your email</label>
       <input id="gEm" name="email" type="email" inputmode="email" maxlength="120" autocomplete="email" aria-describedby="gEmHint" required>
-      <div class="field-hint" id="gEmHint">I&rsquo;ll send the certificate here, ready to print or forward.</div></div>
+      <div class="field-hint" id="gEmHint">The certificate comes here the moment you pay, ready to print or forward.</div></div>
     <div class="field"><label for="gPh">Your mobile <span class="opt">(optional)</span></label>
       <input id="gPh" name="phone" type="tel" maxlength="30" autocomplete="tel"></div>
     <div class="field"><label for="gMsg">Anything I should know? <span class="opt">(optional)</span></label>

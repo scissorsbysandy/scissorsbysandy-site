@@ -4,8 +4,8 @@
  * The buyer picks a service, gives the name to put on the certificate and their
  * own email, and pays on Square's checkout page. Square is only the till: its
  * name never appears on the gift page. Once Square says the order is paid,
- * Sandy gets an email to make out and send the certificate, and the buyer gets
- * a thank-you in her voice saying it is on its way.
+ * the certificate is filled in (certificate.mjs) and emailed to the buyer, and
+ * Sandy gets a confirmation with the same certificate attached.
  *
  * Nothing here trusts the browser for money. The page sends the service's
  * Square id; the price and name come from Square's own catalog, so the
@@ -138,15 +138,49 @@ export async function orderPaid(square, orderId) {
 }
 
 /** What the gift page shows the buyer once they're back. Never their email or phone. */
-const forPage = (r) => ({ paid: true, service: r.serviceName, to: r.to, firstName: r.firstName });
+const forPage = (r) => ({ paid: true, service: r.serviceName, to: r.to, firstName: r.firstName, serial: r.serial || '' });
+
+/** "December 2, 2028": two years from the purchase, in the shop's time zone. */
+export function validThroughFrom(iso) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', year: 'numeric', month: 'long', day: 'numeric',
+  }).formatToParts(new Date(iso || Date.now())).map((p) => [p.type, p.value]));
+  return `${parts.month} ${parts.day}, ${Number(parts.year) + 2}`;
+}
 
 /**
- * Has this purchase been paid? If so, send the two emails exactly once.
- * Safe to run from the page and the sweep at the same moment: only the run that
- * claims the purchase sends anything.
+ * The next certificate number: SBS-W001, SBS-W002 ... (W for the website, so
+ * they never clash with the printed SBS-0xx certificates at the shop).
+ * Safe when two purchases settle at once: the counter only moves on a matching write.
  */
-export async function settle(ref, { square, store, mail, now = () => new Date() }) {
-  const r = await store.get(ref, { type: 'json' });
+export async function nextSerial(store, prefix = 'SBS-W') {
+  for (let i = 0; i < 20; i++) {
+    const cur = await store.getWithMetadata('serial-counter', { type: 'json' });
+    const n = (cur?.data?.n || 0) + 1;
+    const res = cur
+      ? await store.setJSON('serial-counter', { n }, { onlyIfMatch: cur.etag })
+      : await store.setJSON('serial-counter', { n }, { onlyIfNew: true });
+    if (!res || res.modified !== false) return prefix + String(n).padStart(3, '0');
+  }
+  throw new Error('could not number the certificate');
+}
+
+const token = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/** The links the emails attach. Unguessable, and they only work once the purchase is paid. */
+export const certLinks = (r) => {
+  const q = `ref=${encodeURIComponent(r.ref)}&k=${r.certKey}`;
+  return { png: `${r.site}/api/gift-cert?${q}&f=png`, pdf: `${r.site}/api/gift-cert?${q}&f=pdf` };
+};
+
+/**
+ * Has this purchase been paid? If so, number the certificate and send the two
+ * emails (the buyer gets the certificate, Sandy gets the confirmation) exactly
+ * once. Safe to run from the page and the sweep at the same moment: only the
+ * run that claims the purchase sends anything.
+ */
+export async function settle(ref, { square, store, mail, now = () => new Date(), serialPrefix = 'SBS-W' }) {
+  let r = await store.get(ref, { type: 'json' });
   if (!r) return { paid: false, unknown: true };
   if (r.status === 'sent') return forPage(r);
 
@@ -157,24 +191,32 @@ export async function settle(ref, { square, store, mail, now = () => new Date() 
   const claim = await store.setJSON('claim/' + ref, { at: now().toISOString() }, { onlyIfNew: true });
   if (claim && claim.modified === false) return forPage(r);
 
-  const paid = {
-    ...r,
-    paidAt: order.updated_at || now().toISOString(),
-    paidAmount: Number(order.total_money?.amount ?? r.amount),
-  };
   try {
-    await mail({ kind: 'gift', gift: paid });
+    if (!r.serial) {
+      const paidAt = order.updated_at || now().toISOString();
+      r = {
+        ...r, status: 'paid', paidAt,
+        paidAmount: Number(order.total_money?.amount ?? r.amount),
+        serial: await nextSerial(store, serialPrefix),
+        validThrough: validThroughFrom(paidAt),
+        certKey: token(),
+      };
+      await store.setJSON(ref, r);
+    }
+    const links = certLinks(r);
+    await mail({ kind: 'gift', gift: { ...r, certPng: links.png, certPdf: links.pdf } });
   } catch (err) {
-    // Let the next sweep try again rather than lose the emails.
+    // Let the next sweep try again rather than lose the emails. The number stays with the purchase.
     await store.delete('claim/' + ref);
     throw err;
   }
-  await store.setJSON(ref, { ...paid, status: 'sent', sentAt: now().toISOString() });
-  return forPage(paid);
+  r = { ...r, status: 'sent', sentAt: now().toISOString() };
+  await store.setJSON(ref, r);
+  return forPage(r);
 }
 
 /** Every few minutes: settle anything paid, forget checkouts nobody finished. */
-export async function sweepGifts({ square, store, mail, now = () => new Date() }) {
+export async function sweepGifts({ square, store, mail, now = () => new Date(), serialPrefix = 'SBS-W' }) {
   const report = { checked: 0, sent: [], forgotten: 0, failed: 0 };
   const { blobs } = await store.list();
   for (const { key } of blobs) {
@@ -183,7 +225,7 @@ export async function sweepGifts({ square, store, mail, now = () => new Date() }
     if (!r || r.status === 'sent') continue;
     report.checked++;
     try {
-      const out = await settle(key, { square, store, mail, now });
+      const out = await settle(key, { square, store, mail, now, serialPrefix });
       if (out.paid) { report.sent.push(key); continue; }
     } catch (err) {
       report.failed++;

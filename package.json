@@ -4,6 +4,8 @@
   "type": "module",
   "description": "Only the Netlify Functions use these. The site itself is plain HTML with no build step.",
   "dependencies": {
-    "@netlify/blobs": "11.1.12"
+    "@napi-rs/canvas": "1.2.1",
+    "@netlify/blobs": "11.1.12",
+    "pdf-lib": "1.17.1"
   }
 }

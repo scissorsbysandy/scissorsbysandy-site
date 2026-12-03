@@ -46,6 +46,8 @@ export default async (request, context) => {
   const store = giftStore(context);
   const site = siteFor(request, live);
   const mail = live ? mailer() : mailer({ site, testTo: TEST_INBOX });
+  // Preview certificates are numbered SBS-TEST-001..., so a test can never be mistaken for a real one.
+  const serialPrefix = live ? 'SBS-W' : 'SBS-TEST-';
 
   try {
     if (body.action === 'buy') {
@@ -53,14 +55,14 @@ export default async (request, context) => {
     }
     if (body.action === 'status') {
       if (!isRef(body.ref)) return json(400, { error: 'Unknown purchase' });
-      return json(200, await settle(body.ref, { square, store, mail }));
+      return json(200, await settle(body.ref, { square, store, mail, serialPrefix }));
     }
     // Preview only: treat a purchase as paid, to try the emails without a charge.
     if (body.action === 'test-paid' && !live && isRef(body.ref)) {
       const paidSquare = async (path, opts) => path.startsWith('/v2/orders/')
         ? { order: { tenders: [{ id: 'TEST' }], net_amount_due_money: { amount: 0 }, updated_at: new Date().toISOString() } }
         : square(path, opts);
-      return json(200, await settle(body.ref, { square: paidSquare, store, mail }));
+      return json(200, await settle(body.ref, { square: paidSquare, store, mail, serialPrefix }));
     }
     return json(400, { error: 'Unknown action' });
   } catch (err) {
