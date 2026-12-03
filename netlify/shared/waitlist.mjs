@@ -151,7 +151,7 @@ export async function join(input, { store, availability, toE164, now = Date.now(
   let entry;
   const saved = await update(store, day, (entries) => {
     const mine = entries.find(e => e.phone === phone);
-    if (!mine && entries.length >= MAX_PER_DAY) throw bad('The waitlist for that day is full. Please call or text Sandy at (848) 230-5995');
+    if (!mine && entries.length >= MAX_PER_DAY) throw bad('The waitlist for that day is full. Please call or text me at (848) 230-5995');
     entry = {
       id: mine?.id || randomId(8),
       token: mine?.token || randomId(16),

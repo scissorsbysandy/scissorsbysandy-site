@@ -82,7 +82,7 @@ export default async (request, context) => {
     console.error('waitlist failed:', err.message);
     const status = [400, 409].includes(err.status) ? err.status : 502;
     return json(status, {
-      error: status === 502 ? 'The waitlist is not answering just now. Please call or text Sandy at (848) 230-5995' : err.message,
+      error: status === 502 ? 'The waitlist is not answering just now. Please call or text me at (848) 230-5995' : err.message,
       ...(err.open ? { open: err.open } : {}),
     });
   }

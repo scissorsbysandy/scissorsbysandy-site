@@ -617,7 +617,7 @@ def build():
   <div class="cta-row">
     {book_btn}
   </div>
-  <p class="book-help">Trouble booking online? Call or text Sandy at {TEL}</p>
+  <p class="book-help">Trouble booking online? Call or text me at {TEL}</p>
 </header>
 
 <main id="main">
@@ -981,7 +981,7 @@ def build():
     <a class="btn btn-gold" href="/">Go to the Homepage</a>
     <a class="btn btn-line" href="/#services">Services &amp; Pricing</a>
   </div>
-  <p class="book-help">Looking to book? Call or text Sandy at {TEL}</p>
+  <p class="book-help">Looking to book? Call or text me at {TEL}</p>
 </header>
 </main>
 

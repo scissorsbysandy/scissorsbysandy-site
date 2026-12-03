@@ -99,7 +99,7 @@ check('a malformed time is refused', r.status === 400 && !made(r));
 
 // inside the last hour: the server refuses, whatever the page shows
 r = await POST({ action: 'cancel', bookingId: 'SOON', phone: '7325550142' });
-check('a cancel inside the last hour is refused', r.status === 403 && /call or text Sandy/i.test(r.body.error || ''), JSON.stringify(r.body));
+check('a cancel inside the last hour is refused', r.status === 403 && /call or text me/i.test(r.body.error || ''), JSON.stringify(r.body));
 check('and nothing is cancelled in Square', !r.calls.some(c => c.path.startsWith('/v2/bookings/SOON/cancel')));
 open = ['2026-12-06T18:00:00Z'];
 r = await POST({ action: 'reschedule', bookingId: 'SOON', phone: '7325550142', services: ['SVC_A'], startAt: '2026-12-06T18:00:00Z' });

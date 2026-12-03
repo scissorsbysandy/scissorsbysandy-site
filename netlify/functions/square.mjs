@@ -132,7 +132,7 @@ function asServices(value) {
   if (!list.length) throw Object.assign(new Error('Please choose at least one service'), { status: 400 });
   if (list.length > MAX_SERVICES) {
     throw Object.assign(
-      new Error(`That is more than ${MAX_SERVICES} services. Please call or text Sandy to book a visit this long`),
+      new Error(`That is more than ${MAX_SERVICES} services. Please call or text me to book a visit this long`),
       { status: 400 });
   }
   return list;
@@ -422,7 +422,7 @@ async function assertOwner(booking, phone) {
   const e164 = toE164(phone);
   if (!e164) throw Object.assign(new Error('That phone number does not look right'), { status: 400 });
   if (!booking.customer_id) {
-    throw Object.assign(new Error('Please call or text Sandy to change this one'), { status: 403 });
+    throw Object.assign(new Error('Please call or text me to change this one'), { status: 403 });
   }
   const { customer } = await square('/v2/customers/' + encodeURIComponent(booking.customer_id));
   if (!customer || customer.phone_number !== e164) {
@@ -441,7 +441,7 @@ const CUTOFF_MS = 60 * 60 * 1000;
 function assertNotTooLate(booking) {
   const t = Date.parse(booking.start_at);
   if (Number.isFinite(t) && t - Date.now() <= CUTOFF_MS) {
-    throw Object.assign(new Error('Within an hour of your appointment, please call or text Sandy at (848) 230-5995'), { status: 403 });
+    throw Object.assign(new Error('Within an hour of your appointment, please call or text me at (848) 230-5995'), { status: 403 });
   }
 }
 
@@ -461,7 +461,7 @@ async function cancelBooking({ bookingId, phone }) {
     try { paidOnline = !!(await paidOrderFor(booking.id)); } catch { paidOnline = false; }
   }
   if (paidOnline) {
-    throw Object.assign(new Error('This one is paid ahead, so please call or text Sandy at (848) 230-5995 to cancel and she will refund you'), { status: 403 });
+    throw Object.assign(new Error('This one is paid ahead, so please call or text me at (848) 230-5995 to cancel and I’ll refund you'), { status: 403 });
   }
 
   // Square records a cancel made with the shop's token as cancelled by the
@@ -500,7 +500,7 @@ async function rescheduleBooking({ bookingId, phone, service, services, startAt 
   if (isPaid(booking)) {
     const had = (booking.appointment_segments || []).map(s => s.service_variation_id).sort().join(',');
     if ([...wanted].sort().join(',') !== had) {
-      throw Object.assign(new Error('This one is paid ahead, so the services can’t change online. Please call or text Sandy at (848) 230-5995'), { status: 403 });
+      throw Object.assign(new Error('This one is paid ahead, so the services can’t change online. Please call or text me at (848) 230-5995'), { status: 403 });
     }
   }
   const segments = await buildSegments(wanted);
@@ -714,7 +714,7 @@ async function payLink({ bookingId, phone }) {
   // same day only ("Pay for today's visit"). An older visit goes through Sandy.
   const today = hasStarted(booking);
   if (today && !isTodayAtShop(booking)) {
-    throw Object.assign(new Error('That visit was on an earlier day, so please call or text Sandy at (848) 230-5995'), { status: 400 });
+    throw Object.assign(new Error('That visit was on an earlier day, so please call or text me at (848) 230-5995'), { status: 400 });
   }
   const { locationId } = await setup();
   // If Sandy has already checked them out in the chair, a second charge is the
