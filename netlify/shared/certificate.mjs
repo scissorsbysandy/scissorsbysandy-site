@@ -8,7 +8,8 @@
  * bought online matches the ones Sandy hands out at the shop. The one change:
  * the name is set in a script face.
  *
- *   renderCertificate({ serviceName, to, serial, validThrough }) -> PNG Buffer (1933 x 1195, 300 dpi)
+ *   renderCertificate({ serviceName, to, serial, validThrough, validLine }) -> PNG Buffer (1933 x 1195, 300 dpi)
+ *   (validLine replaces "Valid through <date>", for the website's sample pictures)
  *   certificatePdf(png) -> PDF Buffer at the true trim size, 6.44 x 3.98 in
  */
 import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
@@ -109,7 +110,7 @@ function ribbon(ctx, x0, x1, y0 = 506, y1 = 614, notch = 39) {
   ctx.fillStyle = g; ctx.fill();
 }
 
-export async function renderCertificate({ serviceName, to, serial, validThrough }) {
+export async function renderCertificate({ serviceName, to, serial, validThrough, validLine }) {
   loadFonts();
   const base = await loadImage(path.join(ASSETS, 'base.png'));
   const cv = createCanvas(base.width, base.height);
@@ -140,7 +141,7 @@ export async function renderCertificate({ serviceName, to, serial, validThrough 
   // receipt: the buyer's email carries both, larger than that.
   text(ctx, `No. ${serial}`, 'sans', 33, 2, 975, CREAM_SOFT, { left: 353 });
   text(ctx, 'By appointment · (848) 230-5995', 'sans', 33, 1.97, 975, CREAM_SOFT, { right: 1779 });
-  const [, lx1] = text(ctx, `Valid through ${validThrough}`, 'sans', 33, 1.96, 1038, CREAM_SOFT, { left: 350 });
+  const [, lx1] = text(ctx, validLine || `Valid through ${validThrough}`, 'sans', 33, 1.96, 1038, CREAM_SOFT, { left: 350 });
   // The website keeps the original's wide spacing unless a long date (September)
   // would crowd it; then it tightens just enough to keep a clear gap.
   let track = 17.17;
