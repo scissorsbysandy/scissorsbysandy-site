@@ -1,0 +1,104 @@
+// Gift certificates sold at the shop: Sandy rings up the "Gift Certificate" item
+// in Square with the number in the note; the website then knows the certificate.
+// Invented names, numbers and orders.
+process.env.SQUARE_ACCESS_TOKEN = 'test-token-not-real';
+import { readNote, recordOrder, sweepShopSales, GIFT_FOR } from '../netlify/shared/shopsales.mjs';
+import { lookupCertificate, matchCertificate, giftNoteLine } from '../netlify/shared/redeem.mjs';
+
+let bad = 0;
+const check = (l, c, d = '') => { if (!c) { bad++; console.log(`FAIL  ${l}`); if (d) console.log('        ' + String(d).slice(0, 300)); } else console.log(`PASS  ${l}`); };
+const throwsWith = async (fn) => { try { await fn(); return null; } catch (e) { return e; } };
+function memoryStore() {
+  const m = new Map(); let n = 0;
+  return {
+    m,
+    async get(k) { return m.has(k) ? JSON.parse(m.get(k).v) : null; },
+    async getWithMetadata(k) { return m.has(k) ? { data: JSON.parse(m.get(k).v), etag: m.get(k).e } : null; },
+    async setJSON(k, v, o = {}) {
+      if (o.onlyIfNew && m.has(k)) return { modified: false };
+      m.set(k, { v: JSON.stringify(v), e: 'e' + (++n) }); return { modified: true };
+    },
+    async delete(k) { m.delete(k); },
+    async list() { return { blobs: [...m.keys()].map((key) => ({ key })) }; },
+  };
+}
+const EXEC = 'G4JZOME4BD7FALXANU2OTDGK', MAJ = 'HI56BUDBSE5WKJFY33OUZBVJ', SIG = 'ERJFFGMXRX3B4SW6ZAKSN3X5', EAR = 'RJAFT6KQBA6Z2BCO7M5ZGPOS';
+const GV = (svc) => Object.keys(GIFT_FOR).find((k) => GIFT_FOR[k] === svc);
+const NAMES = { [EXEC]: 'The Executive', [MAJ]: 'The Majesty Hot Towel Shave', [SIG]: 'The Signature', [EAR]: 'Ear Waxing' };
+const serviceName = async (id) => NAMES[id] || '';
+
+// ---- reading the note ----
+let r = readNote('SBS-023 John Smith');
+check('"SBS-023 John Smith"', r.serials.join() === 'SBS-023' && r.to === 'John Smith', JSON.stringify(r));
+r = readNote('#23 - John Smith'); check('"#23 - John Smith"', r.serials.join() === 'SBS-023' && r.to === 'John Smith', JSON.stringify(r));
+r = readNote('sbs 23, john'); check('"sbs 23, john"', r.serials.join() === 'SBS-023' && r.to === 'john', JSON.stringify(r));
+r = readNote('23 Maria-José O\'Neil'); check('a bare number and an accented name', r.serials.join() === 'SBS-023' && r.to === "Maria-José O'Neil", JSON.stringify(r));
+r = readNote('SBS-024 and SBS-025'); check('two numbers', r.serials.join() === 'SBS-024,SBS-025' && r.to === 'and', JSON.stringify(r));
+r = readNote('For Dad, cert 99'); check('a number Sandy never printed is ignored', r.serials.length === 0 && r.to === 'Dad 99' || r.to === 'Dad', JSON.stringify(r));
+r = readNote(''); check('an empty note', r.serials.length === 0 && r.to === '');
+
+// ---- one order ----
+const square = async (path) => { if (path.startsWith('/v2/payments/')) return { payment: { note: 'SBS-030 Pat Example' } }; throw new Error('unexpected ' + path); };
+let store = memoryStore();
+let out = await recordOrder({ id: 'ORD1', closed_at: '2026-12-05T15:00:00Z', line_items: [
+  { catalog_object_id: GV(SIG), quantity: '1', note: 'SBS-023 John Smith', base_price_money: { amount: 5000 } },
+  { catalog_object_id: 'SOMEHAIRCUT', quantity: '1' },
+] }, { square, store, serviceName });
+check('a blank certificate sold as The Signature is written down', out.serials.join() === 'SBS-023' && store.m.has('printed/SBS-023'));
+let rec = await store.get('printed/SBS-023');
+check('...with its service, recipient and sale', rec.serviceId === SIG && rec.serviceName === 'The Signature' && rec.to === 'John Smith' && rec.orderId === 'ORD1' && rec.price === 5000, JSON.stringify(rec));
+
+out = await recordOrder({ id: 'ORD2', tenders: [{ id: 'PAY2' }], line_items: [{ catalog_object_id: GV(EAR), quantity: '1' }] }, { square, store, serviceName });
+check('no note on the item: the payment note is read', out.serials.join() === 'SBS-030' && (await store.get('printed/SBS-030')).serviceId === EAR);
+
+out = await recordOrder({ id: 'ORD3', line_items: [{ catalog_object_id: GV(SIG), quantity: '1', note: 'SBS-005 Lee' }] }, { square: async () => ({}), store, serviceName });
+rec = await store.get('printed/SBS-005');
+check('a pre-printed Majesty stays The Majesty even if rung up as another service', rec.serviceId === MAJ && rec.rungUpAs === SIG, JSON.stringify(rec));
+
+out = await recordOrder({ id: 'ORD4', line_items: [{ catalog_object_id: GV(SIG), quantity: '1', note: 'for my brother' }] }, { square: async () => ({}), store, serviceName });
+check('no number anywhere: nothing is written, and it is counted', out.serials.length === 0 && out.unnumbered === 1);
+
+out = await recordOrder({ id: 'ORD5', line_items: [{ catalog_object_id: GV(SIG), quantity: '1', note: 'SBS-023 Someone Else' }] }, { square: async () => ({}), store, serviceName });
+check('a number already on record is never overwritten', out.serials.length === 0 && (await store.get('printed/SBS-023')).to === 'John Smith');
+
+out = await recordOrder({ id: 'ORD6', line_items: [{ catalog_object_id: GV(EXEC), quantity: '2', note: 'SBS-040 SBS-041' }] }, { square: async () => ({}), store, serviceName });
+check('two of the same service on one line', out.serials.join() === 'SBS-040,SBS-041' && (await store.get('printed/SBS-041')).serviceId === EXEC);
+
+// ---- booking with it ----
+let c = await lookupCertificate('SBS-023', { store });
+check('a recorded shop sale is known: service and no check needed', c.status === 'valid' && c.recorded && c.serviceId === SIG && c.serviceName === 'The Signature', JSON.stringify(c));
+const m = await matchCertificate('SBS-023', [EXEC, SIG], { store });
+check('it pays for its own service, no question asked', m.serviceId === SIG);
+const e = await throwsWith(() => matchCertificate('SBS-023', [EXEC], { store }));
+check('...and only that service', e && e.needs === SIG);
+let line = giftNoteLine({ cert: c, serviceId: SIG, serviceName: 'The Signature', price: 50 });
+check("Sandy's note no longer asks her to check it", !/check the number/.test(line) && /SBS-023/.test(line), line);
+c = await lookupCertificate('SBS-024', { store });
+line = giftNoteLine({ cert: c, serviceId: SIG, serviceName: 'The Signature', price: 50 });
+check('one not on record still asks her to check', !c.recorded && c.serviceId === null && /check the number/.test(line));
+c = await lookupCertificate('SBS-005', { store });
+check('a recorded Majesty is still The Majesty', c.recorded && c.serviceId === MAJ && c.serviceName === 'The Majesty Hot Towel Shave');
+
+// ---- the sweep ----
+store = memoryStore();
+let calls = 0;
+const sq = async (path, opts) => {
+  if (path === '/v2/orders/search') {
+    calls++;
+    check('only completed sales of the last three days are asked for', opts.body.query.filter.state_filter.states[0] === 'COMPLETED'
+      && Date.parse(opts.body.query.filter.date_time_filter.closed_at.start_at) === Date.parse('2026-12-07T12:00:00Z'));
+    return { orders: [
+      { id: 'A', closed_at: '2026-12-09T15:00:00Z', line_items: [{ catalog_object_id: GV(MAJ), quantity: '1', note: 'SBS-007 Chris' }] },
+      { id: 'B', line_items: [{ catalog_object_id: 'SOMEHAIRCUT', quantity: '1', note: 'SBS-008' }] },
+    ] };
+  }
+  return {};
+};
+const now = () => new Date('2026-12-10T12:00:00Z');
+let rep = await sweepShopSales({ square: sq, store, locationId: 'LOC', now, serviceName });
+check('the sweep records gift certificate sales only', rep.orders === 1 && rep.recorded.join() === 'SBS-007' && !store.m.has('printed/SBS-008'), JSON.stringify(rep));
+rep = await sweepShopSales({ square: sq, store, locationId: 'LOC', now, serviceName });
+check('an order is read once', rep.orders === 0 && calls === 2);
+
+console.log(bad ? `\n${bad} FAILED` : '\nall passed');
+process.exit(bad ? 1 : 0);
