@@ -798,16 +798,16 @@ def build():
   <h2 class="sec-head">The Certificate</h2>
   <p class="sec-sub">One service, one name</p>
   <figure class="cert-hero">
-    <img src="/gift-certificate-majesty.webp" alt="Scissors by Sandy gift certificate for The Majesty Hot Towel Shave, made out to The Groom" width="1200" height="742" decoding="async">
+    <img src="/gift-certificate-majesty.webp?v=2" alt="Scissors by Sandy gift certificate for The Majesty Hot Towel Shave, made out to The Groom" width="1200" height="742" decoding="async">
     <figcaption>The Majesty Hot Towel Shave. Printed certificates like this one are ready at the shop.</figcaption>
   </figure>
   <div class="cert-pair">
     <figure>
-      <img src="/gift-certificate-executive.webp" alt="Gift certificate for The Executive haircut, made out to Dad" width="1200" height="742" loading="lazy" decoding="async">
+      <img src="/gift-certificate-executive.webp?v=2" alt="Gift certificate for The Executive haircut, made out to Dad" width="1200" height="742" loading="lazy" decoding="async">
       <figcaption>The Executive, made out to Dad.</figcaption>
     </figure>
     <figure>
-      <img src="/gift-certificate-sovereign.webp" alt="Gift certificate for The Sovereign cut and shave package, made out to Grandpa" width="1200" height="742" loading="lazy" decoding="async">
+      <img src="/gift-certificate-sovereign.webp?v=2" alt="Gift certificate for The Sovereign cut and shave package, made out to Grandpa" width="1200" height="742" loading="lazy" decoding="async">
       <figcaption>The Sovereign, a cut and shave package, made out to Grandpa.</figcaption>
     </figure>
   </div>
