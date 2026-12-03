@@ -207,6 +207,27 @@ body{background:var(--cream);color:var(--ink);font-family:var(--sans);font-weigh
 .welcome button{background:none;border:none;color:var(--gold-text);text-decoration:underline;
   cursor:pointer;font-family:var(--sans);font-size:.72rem;letter-spacing:.08em;white-space:nowrap;padding:0}
 .policy{font-size:.72rem;color:var(--ink-soft);text-align:center;margin-top:1.2rem;line-height:1.6}
+/* how you'll pay: at the visit, or a gift certificate */
+.pay-opts{margin:.4rem 0 1.4rem}
+.pay-opts-h{font-size:.6rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold-text);margin-bottom:.5rem}
+.pay-opt{display:flex;gap:.7rem;align-items:flex-start;padding:.75rem .85rem;border:1px solid rgba(22,41,60,.2);
+  background:#fff;cursor:pointer;margin-bottom:.5rem}
+.pay-opt input{margin-top:.2rem;accent-color:var(--gold-deep);width:1.05rem;height:1.05rem;flex:none}
+.pay-opt b{display:block;font-weight:500;font-size:.92rem;color:var(--ink)}
+.pay-opt small{display:block;font-size:.76rem;color:var(--ink-soft);line-height:1.4;margin-top:.15rem}
+.pay-opt:has(input:checked){border-color:var(--gold-deep);box-shadow:0 0 0 2px rgba(248,208,148,.35)}
+.gift-entry{padding:.2rem 0 0 .1rem}
+.gc-row{display:flex;gap:.5rem}
+.gc-row input{flex:1;text-transform:uppercase;letter-spacing:.08em}
+.gc-row .btn{padding:.75rem 1.1rem;white-space:nowrap}
+.gc-msg{font-size:.82rem;line-height:1.45;margin-top:.1rem;color:var(--ink)}
+.gc-msg.err{color:#8A2E2E}
+.gc-msg.ok{color:#2E6B47}
+.gc-choose{display:flex;flex-wrap:wrap;gap:.5rem;margin:.2rem 0 .6rem}
+.gc-choose p{width:100%;font-size:.82rem;margin:0 0 .2rem}
+.gc-choose button{background:#fff;border:1px solid var(--gold-deep);color:var(--gold-text);padding:.55rem .8rem;
+  font-family:var(--sans);font-size:.8rem;cursor:pointer}
+.sum-gift span:last-child{color:#BFE3C9}
 
 /* summary */
 .summary{background:var(--navy);color:var(--cream-soft);padding:1.3rem 1.2rem;margin-bottom:2rem}
@@ -454,6 +475,20 @@ body{background:var(--cream);color:var(--ink);font-family:var(--sans);font-weigh
         <div class="field" id="emField"><label for="em">Email</label><input id="em" type="email" autocomplete="email" inputmode="email" aria-describedby="emHint">
           <div class="field-hint" id="emHint">Your confirmation and reminder come by email.</div></div>
         <div class="field"><label for="nt">Anything I should know?</label><textarea id="nt" rows="2"></textarea></div>
+        <div class="pay-opts" id="payOpts" role="radiogroup" aria-label="How you'll pay">
+          <div class="pay-opts-h">How You&rsquo;ll Pay</div>
+          <label class="pay-opt"><input type="radio" name="payWay" value="visit" checked onchange="payWayChanged()">
+            <span><b>At my visit</b><small>Or pay ahead online once you&rsquo;re booked. Either is fine.</small></span></label>
+          <label class="pay-opt"><input type="radio" name="payWay" value="gift" id="payGift" onchange="payWayChanged()">
+            <span><b>Gift certificate</b><small>Enter the certificate number and it&rsquo;s taken care of. No need to bring it in.</small></span></label>
+          <div class="gift-entry hidden" id="giftEntry">
+            <div class="field"><label for="gc">Gift Certificate #</label>
+              <div class="gc-row"><input id="gc" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. SBS-W001" aria-describedby="gcMsg">
+                <button class="btn btn-line" type="button" id="gcBtn" onclick="applyGift()">Apply</button></div></div>
+            <div class="gc-choose hidden" id="gcChoose"></div>
+            <div class="gc-msg" id="gcMsg" role="status" aria-live="polite"></div>
+          </div>
+        </div>
         <div class="actions">
           <button class="btn btn-line" onclick="go(2)">Back</button>
           <button class="btn btn-gold" id="confirmBtn" disabled onclick="confirmIt()">Confirm Booking</button>
@@ -914,7 +949,63 @@ function sumHTML(){
       '<picture><source srcset="sandy-avatar-176.webp" type="image/webp">'+
       '<img class="sum-ava" src="sandy-avatar-176.jpg" alt="" width="176" height="176" '+
       'loading="lazy" decoding="async"></picture>Sandy Mordan</span></div>'+
-    '<div class="sum-row sum-total"><span>Total</span><span>$'+totalPrice()+'</span></div>';
+    (GIFT && !rescheduleId
+      ? '<div class="sum-row"><span>Total</span><span>$'+totalPrice()+'</span></div>'+
+        '<div class="sum-row sum-gift"><span>Gift Certificate '+GIFT.serial+'</span><span>'+
+          GIFT.serviceName+' &minus;$'+GIFT.price+'</span></div>'+
+        '<div class="sum-row sum-total"><span>Due at Your Visit</span><span>$'+dueNow()+'</span></div>'
+      : '<div class="sum-row sum-total"><span>Total</span><span>$'+totalPrice()+'</span></div>');
+}
+/* ---------- gift certificate ---------- */
+/* Checked with the server against the services picked. Booking checks it again
+   and holds it for this appointment, so it can't be used twice. */
+const GIFT_API='/api/gift';
+let GIFT=null;            // {serial, serviceId, serviceName, price, printed} once applied
+function dueNow(){return Math.max(0, totalPrice()-(GIFT?GIFT.price:0))}
+function payWay(){const r=document.querySelector('input[name="payWay"]:checked');return r?r.value:'visit'}
+function payWayChanged(){
+  const gift=payWay()==='gift';
+  el('giftEntry').classList.toggle('hidden',!gift);
+  if(!gift){ GIFT=null; el('gcMsg').textContent=''; el('gcMsg').className='gc-msg'; el('gcChoose').classList.add('hidden'); }
+  else setTimeout(function(){el('gc').focus()},50);
+  el('sum').innerHTML=sumHTML();
+}
+function giftMsg(text,kind){const m=el('gcMsg');m.textContent=text;m.className='gc-msg'+(kind?' '+kind:'')}
+el('gc').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();applyGift()}});
+el('gc').addEventListener('input',function(){ if(GIFT){GIFT=null; el('sum').innerHTML=sumHTML(); giftMsg('')} });
+async function applyGift(chosen){
+  const serial=el('gc').value.trim();
+  if(!serial){giftMsg('Please enter the number printed on your certificate.','err'); return}
+  const btn=el('gcBtn'); btn.disabled=true; btn.textContent='Checking\u2026';
+  el('gcChoose').classList.add('hidden'); GIFT=null;
+  try{
+    const r=await fetch(GIFT_API,{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({action:'check',serial:serial,services:pickedVars(),chosen:chosen||''})});
+    const data=await r.json().catch(function(){return{}});
+    if(r.ok&&data.serial){
+      GIFT={serial:data.serial,serviceId:data.serviceId,serviceName:svcName(data.serviceId)||data.serviceName,
+            price:svcPrice(data.serviceId)||data.price,printed:!!data.printed};
+      el('gc').value=data.serial;
+      giftMsg('\u2713 Certificate '+data.serial+' covers '+GIFT.serviceName+', so it shows $0 below. Nothing to bring in.'+
+        (dueNow()?' The rest is paid at your visit.':''),'ok');
+    } else if(data.choose&&data.choose.length){
+      const opts=picked.filter(function(x,i,a){return data.choose.indexOf(x.var)>=0&&a.indexOf(x)===i});
+      el('gcChoose').innerHTML='<p>Which service is certificate '+(data.serial||serial)+' for?</p>';
+      opts.forEach(function(x){const b=document.createElement('button');b.type='button';b.textContent=x.name;
+        b.onclick=function(){applyGift(x.var)};el('gcChoose').appendChild(b)});
+      el('gcChoose').classList.remove('hidden'); giftMsg('');
+    } else {
+      giftMsg((data.error||'I couldn\u2019t check that certificate just now')+(data.needs?'':'.'),'err');
+    }
+  }catch(e){ giftMsg('I couldn\u2019t check that certificate just now. Please try again, or call or text me at (848) 230-5995.','err') }
+  btn.disabled=false; btn.textContent='Apply';
+  el('sum').innerHTML=sumHTML();
+}
+function svcName(v){const x=picked.find(function(s){return s.var===v});return x?x.name:''}
+function svcPrice(v){const x=picked.find(function(s){return s.var===v});return x?x.price:0}
+function resetGift(){
+  GIFT=null; const v=document.querySelector('input[name="payWay"][value="visit"]'); if(v) v.checked=true;
+  el('gc').value=''; el('giftEntry').classList.add('hidden'); el('gcChoose').classList.add('hidden'); giftMsg('');
 }
 ['fn','ln','ph','em'].forEach(id=>el(id).addEventListener('input',check));
 // Confirmations and reminders go by email only (no texts), so a new booking
@@ -961,12 +1052,16 @@ function todayCard(b){
   const d=new Date(b.startISO);
   const when='Today at '+fmtRange(shopMin(d), b.min||0);
   let body;
-  if(b.paid){
+  const due=Math.max(0,(b.price||0)-(b.gift?b.gift.price:0));
+  if(b.gift && !due && !b.paid){
+    body='<div class="up-paid">&#10003; Covered by gift certificate '+b.gift.serial+'. Nothing to pay.</div>';
+  } else if(b.paid){
     body='<div class="up-paid">&#10003; Paid. Thank you!</div>';
   } else if(b.paidAtShop){
     body='<div class="up-paid">&#10003; You&rsquo;re all checked out. Thank you!</div>';
   } else {
-    body=(b.price?'<div class="up-amt">$'+b.price+' <span>plus a tip, if you&rsquo;d like</span></div>':'')+
+    body=(b.gift?'<div class="up-paid">&#10003; Gift certificate '+b.gift.serial+' covers '+b.gift.serviceName+'</div>':'')+
+      (due?'<div class="up-amt">$'+due+' <span>plus a tip, if you&rsquo;d like</span></div>':'')+
       '<button class="btn btn-gold" type="button" onclick="payToday(\''+b.id+'\',this)">Pay for Today&rsquo;s Visit</button>'+
       '<div class="up-fine">Secure checkout by Square: Apple&nbsp;Pay, Google&nbsp;Pay or card.</div>'+
       '<div class="up-fine">Buying a product or using a discount? Pay me in the chair.</div>'+
@@ -1005,6 +1100,10 @@ function renderUpcoming(){
           (b.card?'':'<button onclick="openCard(\''+b.id+'\')">Save a Card</button>')+'</div>'+
           '<div class="up-late">To cancel a paid visit, call or text me at '+
           '<a href="tel:+18482305995">(848) 230-5995</a> and I\u2019ll refund you.</div>';
+      } else if(b.gift && (b.price||0)<=b.gift.price){
+        // Paid in full by gift certificate: nothing to pay ahead.
+        acts='<div class="up-acts"><button onclick="doReschedule(\''+b.id+'\')">Reschedule</button>'+
+          '<button class="danger" onclick="askCancel(\''+b.id+'\')">Cancel</button></div>';
       } else {
         acts='<div class="up-acts"><button onclick="doReschedule(\''+b.id+'\')">Reschedule</button>'+
           '<button class="danger" onclick="askCancel(\''+b.id+'\')">Cancel</button></div>'+
@@ -1012,7 +1111,8 @@ function renderUpcoming(){
           (b.card?'':'<button class="up-pay" onclick="openCard(\''+b.id+'\')">Save a Card</button>')+'</div>'+
           '<div class="up-optnote">Both optional. You can always pay at your visit.</div>';
       }
-      const paidTag = (b.paid ? '<div class="up-paid">&#10003; Paid ahead</div>' : '')+
+      const paidTag = (b.gift ? '<div class="up-paid">&#10003; Gift certificate '+b.gift.serial+' covers '+b.gift.serviceName+'</div>' : '')+
+        (b.paid ? '<div class="up-paid">&#10003; Paid ahead</div>' : '')+
         (b.card ? '<div class="up-paid">&#10003; '+b.card+' saved for checkout</div>' : '');
       // Records saved before visits could hold several services kept one name.
       const names=(b.svcNames&&b.svcNames.length)?listNames(b.svcNames):(b.svcName||'Appointment');
@@ -1119,6 +1219,7 @@ async function payAhead(id,btn){
     const data=await r.json().catch(function(){return{}});
     if(!r.ok) throw new Error(data.error||'That did not go through');
     if(data.paid){ markPaidLocal(id); renderUpcoming(); if(btn) btn.outerHTML='<div class="up-paid">&#10003; Already paid ahead</div>'; return }
+    if(data.covered){ if(btn) btn.outerHTML='<div class="up-paid">&#10003; Covered by your gift certificate</div>'; return }
     if(!data.url) throw new Error('That did not go through');
     location.href=data.url;
   }catch(e){
@@ -1154,6 +1255,7 @@ async function payToday(id,btn){
       renderUpcoming(); return;
     }
     if(data.paid){ markPaidLocal(id); renderUpcoming(); return; }
+    if(data.covered){ say('&#10003; Covered by your gift certificate. Nothing to pay.'); btn.remove(); return; }
     if(!data.url) throw new Error('That did not go through');
     location.href=data.url;
   }catch(e){
@@ -1288,7 +1390,9 @@ async function findMine(){
     return {id:b.id, svcIds:known?svcs.map(s=>s.id):[],
             svcNames:known?counts.map(g=>g.qty>1?g.svc.name+' × '+g.qty:g.svc.name):['Appointment'],
             price:known?svcs.reduce((n,s)=>n+s.price,0):0, min:b.minutes||0, startISO:b.startAt, paid:!!b.paid,
-            paidAtShop:!!b.paidAtShop};
+            paidAtShop:!!b.paidAtShop, gift:b.gift?{serial:b.gift.serial,serviceId:b.gift.serviceId,
+              serviceName:(svcByVar(b.gift.serviceId)||{}).name||b.gift.serviceName,
+              price:(svcByVar(b.gift.serviceId)||{}).price||b.gift.price}:null};
   });
   if(!found.length){
     msg.innerHTML=(PAY_MODE
@@ -1349,6 +1453,11 @@ function bookKey(){
 }
 async function confirmIt(){
   const btn=el('confirmBtn'), label=btn.textContent;
+  if(!rescheduleId && payWay()==='gift' && !GIFT){
+    giftMsg(el('gc').value.trim()?'Tap Apply to use your certificate, or choose At my visit.':
+      'Please enter your certificate number and tap Apply, or choose At my visit.','err');
+    el('gc').focus(); return;
+  }
   btn.disabled=true; btn.textContent=rescheduleId?'Moving\u2026':'Booking\u2026';
   el('confErr').textContent='';
   let booked;
@@ -1361,7 +1470,8 @@ async function confirmIt(){
       : {services:pickedVars(), startAt:startISO(), idempotencyKey:bookKey(),
          firstName:el('fn').value.trim(), lastName:el('ln').value.trim(),
          phone:el('ph').value.trim(), email:el('em').value.trim(),
-         note:el('nt').value.trim()};
+         note:el('nt').value.trim(),
+         ...(GIFT?{giftCert:GIFT.serial, giftService:GIFT.serviceId}:{})};
     const r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify(payload)});
     const data=await r.json().catch(function(){return{}});
@@ -1393,14 +1503,19 @@ async function confirmIt(){
   const all=getBookings().filter(b=>b.id!==rescheduleId);
   all.push({id:booked.id, svcIds:picked.map(x=>x.id),
             svcNames:visitNames(), price:totalPrice(),
-            min:totalMin(), startISO:startISO(), paid:!!(before&&before.paid), card:(before&&before.card)||''});
+            min:totalMin(), startISO:startISO(), paid:!!(before&&before.paid), card:(before&&before.card)||'',
+            gift:booked.gift?{serial:booked.gift.serial,serviceId:booked.gift.serviceId,
+              serviceName:svcName(booked.gift.serviceId)||booked.gift.serviceName,
+              price:svcPrice(booked.gift.serviceId)||booked.gift.price}:((before&&before.gift)||null)});
   const moved=!!rescheduleId;
   el('sum2').innerHTML=sumHTML();   // while the old time is still known, for the "Was" line
   putBookings(all); rescheduleId=null; movingFrom=null; lastBooked=booked.id; BOOK_KEY=null;
   el('confHead').textContent=moved?'Your Appointment Is Moved':'You\u2019re Booked';
+  const g=all[all.length-1].gift, due=Math.max(0,totalPrice()-(g?g.price:0));
   el('confNote').textContent=(moved?'An updated confirmation is on its way':'A confirmation is on its way')+
-    ', and I\u2019ll send a reminder the day before.';
-  el('payNow').classList.toggle('hidden', !!(before&&before.paid));
+    ', and I\u2019ll send a reminder the day before.'+
+    (g?' Your gift certificate '+g.serial+' covers '+g.serviceName+(due?', and the rest is paid at your visit.':', so there\u2019s nothing to pay and nothing to bring.'):'');
+  el('payNow').classList.toggle('hidden', !!(before&&before.paid) || (!!g && !due));
   el('confLine').textContent=listNames(visitNames())+' with Sandy on '+
     day.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})+' at '+fmt(slot)+'.';
   el('confExtra').replaceChildren(confExtraNodes(booked.id, startISO(), totalMin()));
@@ -1429,13 +1544,17 @@ function confExtraNodes(id, startIso, minutes){
   box.append(cal,p);
   return box;
 }
-function reset(){rescheduleId=null;movingFrom=null;picked=[];day=null;slot=null;el('nt').value='';renderPicked();go(1)}
+function reset(){rescheduleId=null;movingFrom=null;picked=[];day=null;slot=null;el('nt').value='';resetGift();renderPicked();go(1)}
 
 /* ---------- nav ---------- */
 function go(n){
   [1,2,3,4].forEach(i=>el('s'+i).classList.toggle('hidden',i!==n));
   if(n===1) renderUpcoming();
-  if(n===3){el('sum').innerHTML=sumHTML(); loadMe();
+  if(n===3){
+    // A certificate checked for other services is checked again.
+    if(GIFT && pickedVars().indexOf(GIFT.serviceId)<0){ GIFT=null; giftMsg('Your services changed, so please tap Apply again.','err') }
+    el('payOpts').classList.toggle('hidden', !!rescheduleId);
+    el('sum').innerHTML=sumHTML(); loadMe();
     el('s3head').textContent=rescheduleId?'Confirm Your New Time':'Your Details';
     el('s3sub').textContent=rescheduleId?'Your current time stays booked until you tap Move':'Almost done';
     el('confirmBtn').textContent=rescheduleId?'Move My Appointment':'Confirm Booking';

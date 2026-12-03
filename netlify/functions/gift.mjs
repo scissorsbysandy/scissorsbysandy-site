@@ -5,6 +5,10 @@
  *        -> { url }        Square's checkout page; the gift page sends the buyer there
  *   POST /api/gift {action:'status', ref}
  *        -> { paid, service, to, firstName }   the page asks this when the buyer comes back
+ *   POST /api/gift {action:'check', serial, services, chosen}
+ *        -> { serial, serviceId, serviceName, price, printed }   booking: can this certificate pay?
+ *           A 400 says why not, with `needs` (the service it is for) or `choose`
+ *           (the client says which service, for a printed one with it written in).
  *
  * The logic is in ../shared/gift.mjs. Emails go through the same Zapier workflow
  * as the waitlist (kind: 'gift'): on a preview every email goes to the test inbox,
@@ -13,9 +17,10 @@
  * use action 'test-paid' on a preview to try the emails without paying.
  */
 import { getStore } from '@netlify/blobs';
-import { square, setup } from './square.mjs';
+import { square, setup, bookingLive } from './square.mjs';
 import { mailer } from './waitlist.mjs';
-import { createGift, settle, isRef } from '../shared/gift.mjs';
+import { createGift, settle, isRef, catalogService } from '../shared/gift.mjs';
+import { matchCertificate } from '../shared/redeem.mjs';
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status,
@@ -25,6 +30,7 @@ const TEST_INBOX = 'luis.mordan@gmail.com';
 const LIVE = 'https://scissorsbysandy.com';
 
 export function giftStore(context) {
+  if (globalThis.__SBS_TEST_GIFT_STORE__) return globalThis.__SBS_TEST_GIFT_STORE__;   // tests only
   const live = context?.deploy?.context === 'production';
   return getStore({ name: live ? 'gifts' : 'gifts-preview', consistency: 'strong' });
 }
@@ -57,6 +63,19 @@ export default async (request, context) => {
       if (!isRef(body.ref)) return json(400, { error: 'Unknown purchase' });
       return json(200, await settle(body.ref, { square, store, mail, serialPrefix }));
     }
+    if (body.action === 'check') {
+      const services = (Array.isArray(body.services) ? body.services : []).map(String).filter((x) => /^[A-Z0-9]{8,40}$/.test(x));
+      if (!services.length) return json(400, { error: 'Choose your services first' });
+      try {
+        const { cert, serviceId } = await matchCertificate(body.serial, services, { store, chosen: body.chosen, bookingLive });
+        const svc = await catalogService(square, serviceId);
+        return json(200, { serial: cert.serial, serviceId, serviceName: svc.name, price: svc.price.amount / 100, printed: cert.kind === 'printed' });
+      } catch (err) {
+        if (err.status !== 400) throw err;
+        return json(400, { error: err.message, ...(err.needs ? { needs: err.needs } : {}), ...(err.choose ? { choose: err.choose } : {}),
+          ...(err.cert?.serial ? { serial: err.cert.serial } : {}) });
+      }
+    }
     // Preview only: treat a purchase as paid, to try the emails without a charge.
     if (body.action === 'test-paid' && !live && isRef(body.ref)) {
       const paidSquare = async (path, opts) => path.startsWith('/v2/orders/')
@@ -70,7 +89,9 @@ export default async (request, context) => {
     const status = err.status === 400 ? 400 : 502;
     return json(status, {
       error: status === 400 ? err.message
-        : "I couldn't open the checkout just now. Please try again, or call or text me at (848) 230-5995",
+        : body.action === 'check'
+          ? "I couldn't check that certificate just now. Please try again, or call or text me at (848) 230-5995"
+          : "I couldn't open the checkout just now. Please try again, or call or text me at (848) 230-5995",
     });
   }
 };
