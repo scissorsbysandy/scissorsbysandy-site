@@ -19,3 +19,10 @@
   to = "/book.html?pay=1"
   status = 302
   force = true
+
+# Gift certificates are drawn on the server (netlify/shared/certificate.mjs).
+# The canvas library is native code, so it ships as-is rather than bundled,
+# and the artwork and fonts travel with the functions.
+[functions]
+  external_node_modules = ["@napi-rs/canvas"]
+  included_files = ["netlify/assets/certificate/**"]

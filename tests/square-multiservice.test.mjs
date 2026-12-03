@@ -85,7 +85,7 @@ r = await POST({ services:[], startAt:'2026-12-04T15:00:00Z', firstName:'Pat', p
 check('no services is refused', r.status === 400);
 r = await POST({ services:['A','B','C','D','E','F','G'], startAt:'2026-12-04T15:00:00Z', firstName:'Pat', phone:'7325550142', email:'pat@example.com' });
 check('an absurd number of services is refused', r.status === 400, JSON.stringify(r.body));
-check('and that refusal is readable', /call or text Sandy/i.test(r.body.error || ''), r.body.error);
+check('and that refusal is readable', /call or text me/i.test(r.body.error || ''), r.body.error);
 
 console.log(bad ? `\n${bad} check(s) failed` : '\nall checks pass');
 process.exit(bad ? 1 : 0);

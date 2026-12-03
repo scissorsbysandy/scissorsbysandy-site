@@ -197,14 +197,14 @@ YT_UPLOADED = "2026-11-06T13:31:23Z"
 GIFT = dict(
     slug='gift-certificates',
     title="Barber Gift Certificates, Old Bridge NJ | Scissors by Sandy",
-    desc="A haircut or hot towel shave as a gift. Personalized barber gift certificates for any service, by call or text, ready to print or forward. Old Bridge, NJ.",
+    desc="A haircut or hot towel shave as a gift. Barber gift certificates for any service, bought online or by call or text, ready to print or forward. Old Bridge, NJ.",
     h1="Gift Certificates", where="Old Bridge, NJ",
     tag="Made out for the service you choose",
     intro="A haircut or a hot towel shave is a gift that gets used. I make each certificate for the service you choose, with their name on it, ready to print or forward.",
     steps=[
         ("Choose the service", "Any service on my menu, or a package. Not sure? Tell me who it's for and I'll help you pick."),
-        ("Call or text me", "(848) 230-5995. Give me the name to put on it."),
-        ("Print it or forward it", "I email the certificate to you, ready to print or to forward. Printed certificates are also ready at the shop."),
+        ("Buy it here, or call or text me", "Pay online on this page and give me the name to put on it. Or call or text (848) 230-5995."),
+        ("Print it or forward it", "Bought here, it comes to your email the moment you pay, made out and ready to print or forward. Printed certificates are also ready at the shop."),
         ("They book when they're ready", "Online at scissorsbysandy.com, or by call or text. It's valid for two years from purchase."),
     ],
     ideas=[
@@ -218,14 +218,91 @@ GIFT = dict(
     quotes=["Jon D."],
     faq=[
       ("Can I give any service?", "Yes. Each certificate is made out for one service from my menu, or a package, with the name of the person you're giving it to."),
-      ("How do I get one?", "Call or text me at (848) 230-5995. I'll prepare it and email it to you, ready to print or to forward. Printed certificates are also ready at the shop."),
+      ("How do I get one?", "Buy it right here on this page and it comes to your email the moment you pay, made out with their name and ready to print or to forward. Or call or text me at (848) 230-5995. Printed certificates are also ready at the shop."),
+      ("How do I pay?", "Online on this page, by card, Apple Pay or Google Pay. If you'd rather pay in person, call or text me and pick it up at the shop."),
       ("How long is it valid?", "Two years from the purchase date."),
       ("Is the price printed on it?", "No. The certificate names the service, never the price."),
-      ("Can I order several, for a team or for clients?", "Yes. Tell me how many you need and who they're for, and I'll prepare each one with its own name."),
+      ("Can I order several, for a team or for clients?", "Yes. Buy each one here, or tell me how many you need and who they're for, and I'll prepare each one with its own name."),
       ("How do they book?", "Online at scissorsbysandy.com, or by call or text to (848) 230-5995, whenever they're ready."),
     ],
     more=['haircuts', 'kids-haircuts', 'hot-towel-shaves', 'facials-and-treatments'],
 )
+GIFT_JS = """  <script>
+  // Buy a gift certificate: the server prices it from Square and returns
+  // Square's checkout page. Back from Square, ?bought=GIFT-XXXXXXXX shows the thank-you.
+  (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var f = $('giftForm'), done = $('giftDone'), sel = $('gService');
+    if (!f) return;
+    var esc = function (t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
+    var EMAIL = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/;
+    function total() {
+      var o = sel.options[sel.selectedIndex];
+      $('gTotal').innerHTML = o && o.value ? '<b>' + esc(o.getAttribute('data-name')) + '</b><span>$' + esc(o.getAttribute('data-price')) + '</span>' : '';
+    }
+    sel.addEventListener('change', total);
+    // A link like /gift-certificates/?service=majesty#buy picks the service.
+    var want = new URLSearchParams(location.search).get('service');
+    if (want) for (var i = 0; i < sel.options.length; i++) if (sel.options[i].getAttribute('data-slug') === want) sel.selectedIndex = i;
+    total();
+    function err(m, el) { $('gErr').textContent = m || ''; if (el) el.focus(); return false; }
+    f.addEventListener('submit', function (e) {
+      e.preventDefault(); err('');
+      var d = { action: 'buy', service: sel.value, to: $('gTo').value.trim(), firstName: $('gFn').value.trim(),
+        lastName: $('gLn').value.trim(), email: $('gEm').value.trim(), phone: $('gPh').value.trim(),
+        message: $('gMsg').value.trim(), website: f.website.value };
+      if (!d.service) return err('Please choose a service.', sel);
+      if (!d.to) return err('Please add the name to put on the certificate.', $('gTo'));
+      if (!d.firstName) return err('Please add your name.', $('gFn'));
+      if (!EMAIL.test(d.email)) return err('Please check your email address, so I can send you the certificate.', $('gEm'));
+      var b = $('gBtn'); b.disabled = true; b.textContent = 'Opening checkout\\u2026';
+      var o = sel.options[sel.selectedIndex];
+      fetch('/api/gift', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (x) {
+          if (!x.ok || !x.j.url) throw new Error(x.j.error || "I couldn't open the checkout just now. Please try again, or call or text me at (848) 230-5995.");
+          try { sessionStorage.setItem('sbs_gift', JSON.stringify({ ref: x.j.ref, to: d.to, firstName: d.firstName, service: o.getAttribute('data-name') })); } catch (_) {}
+          if (window.gtag) gtag('event', 'gift_checkout', { service: o.getAttribute('data-slug') });
+          location.href = x.j.url;
+        })
+        .catch(function (x) { err(x.message); b.disabled = false; b.textContent = 'Continue to Payment'; });
+    });
+
+    var ref = new URLSearchParams(location.search).get('bought');
+    if (!ref || !/^GIFT-[A-Z2-9]{8}$/.test(ref)) return;
+    var mine = {}; try { mine = JSON.parse(sessionStorage.getItem('sbs_gift') || '{}'); } catch (_) {}
+    if (mine.ref !== ref) mine = {};
+    f.classList.add('hidden'); done.classList.remove('hidden');
+    done.innerHTML = '<p class="gift-wait">Checking your payment\\u2026</p>';
+    // Jump straight to the thank-you. 'instant': the site scrolls smoothly, and a
+    // smooth scroll gets cut short while the page is still loading.
+    var sec = $('buy'), toBuy = function () { if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'instant', block: 'start' }); };
+    toBuy(); if (document.readyState !== 'complete') window.addEventListener('load', toBuy, { once: true });
+    var tries = 0;
+    function thanks(r) {
+      var who = r.firstName || mine.firstName, svc = r.service || mine.service, to = r.to || mine.to;
+      done.innerHTML = '<h3>Thank you' + (who ? ', ' + esc(who) : '') + '.</h3>' +
+        '<p>Your gift certificate' + (svc ? ' for <b>' + esc(svc) + '</b>' : '') + (to ? ', made out to <b>' + esc(to) + '</b>,' : '') +
+        ' is paid. It&rsquo;s on its way to your inbox now, ready to print or forward.</p>' +
+        '<p>Don&rsquo;t see it in a few minutes? Check your spam folder, or text me at <a href="sms:+18482305995">(848) 230-5995</a>.</p>' +
+        '<p><a class="btn btn-line-dark" href="/gift-certificates/#buy">Buy Another</a></p>';
+      toBuy();
+      if (window.gtag && !mine.counted) { gtag('event', 'gift_purchase', { service: svc || '' }); try { mine.counted = true; sessionStorage.setItem('sbs_gift', JSON.stringify(mine)); } catch (_) {} }
+    }
+    function notYet() {
+      done.innerHTML = '<p>I don&rsquo;t see the payment yet. If you finished paying, you&rsquo;ll get an email from me shortly. ' +
+        'If you didn&rsquo;t, you can try again below, or call or text me at <a href="tel:+18482305995">(848) 230-5995</a>.</p>';
+      f.classList.remove('hidden'); $('gBtn').disabled = false;
+    }
+    (function check() {
+      fetch('/api/gift', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'status', ref: ref }) })
+        .then(function (r) { return r.json(); })
+        .then(function (r) { if (r && r.paid) return thanks(r); if (++tries < 20) setTimeout(check, 3000); else notYet(); })
+        .catch(function () { if (++tries < 20) setTimeout(check, 3000); else notYet(); });
+    })();
+  })();
+  </script>"""
+
 BY = {p['slug']: p for p in PAGES}
 LABEL = {'haircuts': "Haircuts", 'kids-haircuts': "Kids' Haircuts", 'hot-towel-shaves': "Hot Towel Shaves",
          'facials-and-treatments': "Facials & Treatments", 'weddings': "Weddings"}
@@ -337,6 +414,36 @@ EXTRA_CSS = """
   .cert-hero img,.cert-pair img{display:block;width:100%;height:auto;border-radius:3px;box-shadow:0 12px 32px rgba(14,26,38,.30)}
   .cert-hero figcaption,.cert-pair figcaption{text-align:center;margin-top:.9rem;font-size:.92rem;color:var(--ink-soft)}
   .cert-note{max-width:60ch;margin:2.4rem auto 0;text-align:center;font-family:var(--serif);font-style:italic;font-size:1.1rem;color:var(--ink-soft)}
+  /* gift certificates: buy online */
+  .hero-call{margin-top:1.1rem;font-size:.9rem;color:var(--cream-soft)}
+  .hero-call a{color:var(--gold);text-decoration:none;border-bottom:1px solid rgba(248,208,148,.5)}
+  #buy{background:var(--cream);border-top:5px solid var(--gold-deep);scroll-margin-top:110px}
+  #buy .hidden{display:none}
+  .gift-form,.gift-done{max-width:460px;margin:0 auto;background:#fff;border:1px solid rgba(162,126,60,.45);padding:1.6rem 1.4rem}
+  .gift-form .field{margin-bottom:1.05rem}
+  .gift-form label{display:block;font-size:.62rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold-text);margin-bottom:.4rem}
+  .gift-form label .opt{letter-spacing:.05em;text-transform:none;color:var(--ink-soft)}
+  .gift-form input,.gift-form select,.gift-form textarea{width:100%;padding:.75rem .85rem;border:1px solid rgba(22,41,60,.25);border-radius:0;
+    background:#fff;font-family:var(--sans);font-size:1rem;font-weight:300;color:var(--ink);-webkit-appearance:none;appearance:none}
+  .gift-form select{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237F622F' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right .9rem center;padding-right:2.4rem}
+  .gift-form input:focus,.gift-form select:focus,.gift-form textarea:focus{outline:none;border-color:var(--gold-deep);box-shadow:0 0 0 3px rgba(248,208,148,.3)}
+  .gift-form .two{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+  @media (max-width:380px){ .gift-form .two{grid-template-columns:1fr;gap:0} }
+  .gift-form .field-hint{font-size:.78rem;color:var(--ink-soft);margin-top:.3rem;line-height:1.4}
+  .gift-form .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+  .gift-total{display:flex;justify-content:space-between;gap:1rem;align-items:baseline;border-top:1px solid rgba(162,126,60,.35);padding:.9rem 0 1rem;font-family:var(--serif);font-size:1.2rem;color:var(--ink)}
+  .gift-total:empty{display:none}
+  .gift-total span{font-weight:600}
+  .gift-form .btn{width:100%;border:0;cursor:pointer;font-family:var(--sans)}
+  .gift-form .btn:disabled{opacity:.6;cursor:default}
+  .gift-err{color:#9b2c2c;font-size:.88rem;margin-top:.7rem;line-height:1.45}
+  .gift-err:empty{display:none}
+  .gift-fine{font-size:.78rem;color:var(--ink-soft);margin-top:.9rem;line-height:1.5;text-align:center}
+  .gift-done{text-align:center;margin-bottom:1.4rem}
+  .gift-done h3{font-family:var(--serif);font-weight:600;font-size:1.7rem;color:var(--navy);margin-bottom:.6rem}
+  .gift-done p{margin-bottom:.8rem;line-height:1.6;color:var(--ink)}
+  .gift-done .btn-line-dark{display:inline-block;padding:.8rem 1.8rem;border:1px solid var(--navy);color:var(--navy);text-decoration:none;letter-spacing:.2em;text-transform:uppercase;font-size:.72rem}
+  .gift-wait{font-style:italic;color:var(--ink-soft)}
   .guide-grid.steps{counter-reset:step}
   .guide-grid.steps div{counter-increment:step}
   .guide-grid.steps h3::before{content:counter(step) ". ";color:var(--gold-deep)}
@@ -513,7 +620,7 @@ def build():
   <div class="cta-row">
     {book_btn}
   </div>
-  <p class="book-help">Trouble booking online? Call or text Sandy at {TEL}</p>
+  <p class="book-help">Trouble booking online? Call or text me at {TEL}</p>
 </header>
 
 <main id="main">
@@ -596,6 +703,16 @@ def build():
     gfaq = '\n'.join(f'      <details class="faq-item">\n        <summary>{esc(q)}</summary>\n'
                      f'        <p>{esc(a)}</p>\n      </details>' for q, a in g['faq'])
     gmore = '\n'.join(f'    <a href="/{s}/"><b>{esc(LABEL[s])}</b><span>{esc(BLURB[s])}</span></a>' for s in g['more'])
+    # The service list for Buy Online comes from the booking page's own menu,
+    # which carries each service's Square id. The server re-prices from Square.
+    bk = open(os.path.join(SITE, 'book.html'), encoding='utf-8').read()
+    cats = json.loads(re.search(r'const CATS = (\[.*?\]);\n', bk, re.S).group(1))
+    gopts = '\n'.join(
+        f'        <optgroup label="{html.escape(html.unescape(c["name"]))}">\n' + '\n'.join(
+            f'          <option value="{s_["var"]}" data-slug="{s_["id"]}" data-name="{html.escape(s_["name"])}" data-price="{s_["price"]}">'
+            f'{esc(s_["name"])}, ${s_["price"]}</option>' for s_ in c['services']) + '\n        </optgroup>'
+        for c in cats)
+    gift_js = GIFT_JS
     gnav = nav_items('/gift-certificates/')
     shop = {"@type": "BarberShop", "@id": BASE + "/#barbershop", "name": "Scissors by Sandy", "url": BASE + "/",
             "telephone": "+18482305995",
@@ -670,9 +787,10 @@ def build():
   <p class="tagline">{esc(g['tag'])}</p>
   <p class="page-intro">{esc(g['intro'])}</p>
   <div class="cta-row">
-    <a class="btn btn-gold" data-gift="text" href="{SMS_GIFT}">Text Sandy</a>
-    <a class="btn btn-line" data-gift="call" href="tel:+18482305995">Call (848) 230-5995</a>
+    <a class="btn btn-gold" data-gift="buy" href="#buy">Buy a Gift Certificate</a>
+    <a class="btn btn-line" data-gift="text" href="{SMS_GIFT}">Text Sandy</a>
   </div>
+  <p class="hero-call">Or call me at <a data-gift="call" href="tel:+18482305995">(848) 230-5995</a></p>
 </header>
 
 <main id="main">
@@ -696,9 +814,41 @@ def build():
   <p class="cert-note">These are samples. Yours carries its own number, the name you give me, and the service you choose. The price is never printed on it.</p>
 </section>
 
+<section id="buy">
+  <h2 class="sec-head">Buy Online</h2>
+  <p class="sec-sub">Pay here, and it comes straight to your inbox</p>
+  <form class="gift-form" id="giftForm" novalidate>
+    <div class="field"><label for="gService">Service</label>
+      <select id="gService" name="service" required>
+        <option value="">Choose a service</option>
+{gopts}
+      </select></div>
+    <div class="field"><label for="gTo">Name on the certificate</label>
+      <input id="gTo" name="to" maxlength="40" autocomplete="off" placeholder="Dad, Grandpa, or his name" required></div>
+    <div class="two">
+      <div class="field"><label for="gFn">Your first name</label><input id="gFn" name="firstName" maxlength="40" autocomplete="given-name" required></div>
+      <div class="field"><label for="gLn">Your last name</label><input id="gLn" name="lastName" maxlength="40" autocomplete="family-name"></div>
+    </div>
+    <div class="field"><label for="gEm">Your email</label>
+      <input id="gEm" name="email" type="email" inputmode="email" maxlength="120" autocomplete="email" aria-describedby="gEmHint" required>
+      <div class="field-hint" id="gEmHint">The certificate comes here the moment you pay, ready to print or forward.</div></div>
+    <div class="field"><label for="gPh">Your mobile <span class="opt">(optional)</span></label>
+      <input id="gPh" name="phone" type="tel" maxlength="30" autocomplete="tel"></div>
+    <div class="field"><label for="gMsg">Anything I should know? <span class="opt">(optional)</span></label>
+      <textarea id="gMsg" name="message" rows="2" maxlength="300" placeholder="It&rsquo;s for his birthday on the 20th"></textarea></div>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div class="gift-total" id="gTotal" aria-live="polite"></div>
+    <button class="btn btn-gold" type="submit" id="gBtn">Continue to Payment</button>
+    <div class="gift-err" id="gErr" role="alert"></div>
+    <p class="gift-fine">Secure checkout by Square: Apple&nbsp;Pay, Google&nbsp;Pay or card. Valid two years from purchase. Rather pay in person? Call or text me and pick it up at the shop.</p>
+  </form>
+  <div class="gift-done hidden" id="giftDone" aria-live="polite"></div>
+{gift_js}
+</section>
+
 <section class="guide" id="guide">
   <h2 class="sec-head">How It Works</h2>
-  <p class="sec-sub">Four steps, one call or text</p>
+  <p class="sec-sub">Four simple steps</p>
   <div class="guide-grid steps">
 {gsteps}
   </div>
@@ -834,7 +984,7 @@ def build():
     <a class="btn btn-gold" href="/">Go to the Homepage</a>
     <a class="btn btn-line" href="/#services">Services &amp; Pricing</a>
   </div>
-  <p class="book-help">Looking to book? Call or text Sandy at {TEL}</p>
+  <p class="book-help">Looking to book? Call or text me at {TEL}</p>
 </header>
 </main>
 

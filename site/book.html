@@ -361,7 +361,7 @@ body{background:var(--cream);color:var(--ink);font-family:var(--sans);font-weigh
     <div class="step" data-s="2"><i>II</i>Date &amp; Time</div>
     <div class="step" data-s="3"><i>III</i>Your Details</div>
   </div>
-  <noscript><p class="noscript">Booking online needs JavaScript switched on. To book, call or text Sandy at
+  <noscript><p class="noscript">Booking online needs JavaScript switched on. To book, call or text me at
     <a href="tel:+18482305995">(848) 230-5995</a>.</p></noscript>
 
   <main class="panel">
@@ -612,7 +612,7 @@ function removeAll(id){
 function addOne(id){
   const f=findSvc(id); if(!f) return;
   if(picked.length>=MAX_PICK){
-    el('pickSum').innerHTML='<b>That is a long visit.</b> Please call or text Sandy to book more.';
+    el('pickSum').innerHTML='<b>That is a long visit.</b> Please call or text me to book more.';
     return;
   }
   picked.push(f);
@@ -723,7 +723,7 @@ function renderCal(){
   el('monLabel').textContent=MONTHS[view.getMonth()]+' '+view.getFullYear();
   if(el('calStatus')) el('calStatus').textContent =
       availState==='loading' ? 'Checking Sandy\u2019s calendar\u2026'
-    : availState==='error'   ? 'I could not reach the calendar just now. Please call or text Sandy at (848) 230-5995.'
+    : availState==='error'   ? 'I could not reach the calendar just now. Please call or text me at (848) 230-5995.'
     : '';
   const first=new Date(view.getFullYear(),view.getMonth(),1);
   const days=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
@@ -870,7 +870,7 @@ async function joinWl(){
     try{gtag('event','waitlist_join',{window:wlWin})}catch(e){}
   }catch(e){
     msg.className='wl-msg err';
-    msg.textContent=(e&&e.message)||'I could not add you just now. Please call or text Sandy at (848) 230-5995.';
+    msg.textContent=(e&&e.message)||'I could not add you just now. Please call or text me at (848) 230-5995.';
   }finally{
     btn.textContent='Join the Waitlist'; checkWl();
   }
@@ -895,7 +895,7 @@ async function joinWl(){
       box.innerHTML=data.removed?'Done. You&rsquo;re off the waitlist for <b>'+escH(words)+'</b>. Book any time below.'
         :'You&rsquo;re not on the waitlist for that day any more. Book any time below.';
     }catch(e){
-      box.innerHTML='I could not do that just now. Please call or text Sandy at <a href="tel:+18482305995">(848) 230-5995</a>.';
+      box.innerHTML='I could not do that just now. Please call or text me at <a href="tel:+18482305995">(848) 230-5995</a>.';
     }
   };
 })();
@@ -1003,8 +1003,8 @@ function renderUpcoming(){
         // Paid visits are refunded by Sandy, so cancelling goes through her.
         acts='<div class="up-acts"><button onclick="doReschedule(\''+b.id+'\')">Reschedule</button>'+
           (b.card?'':'<button onclick="openCard(\''+b.id+'\')">Save a Card</button>')+'</div>'+
-          '<div class="up-late">To cancel a paid visit, call or text Sandy at '+
-          '<a href="tel:+18482305995">(848) 230-5995</a> and she\u2019ll refund you.</div>';
+          '<div class="up-late">To cancel a paid visit, call or text me at '+
+          '<a href="tel:+18482305995">(848) 230-5995</a> and I\u2019ll refund you.</div>';
       } else {
         acts='<div class="up-acts"><button onclick="doReschedule(\''+b.id+'\')">Reschedule</button>'+
           '<button class="danger" onclick="askCancel(\''+b.id+'\')">Cancel</button></div>'+
@@ -1040,7 +1040,7 @@ async function doCancel(id){
   const box=c.querySelector('.confirm-box');
   const phone=savedPhone();
   if(!phone){
-    box.innerHTML='<p>Please call or text Sandy at <a href="tel:+18482305995">(848) 230-5995</a> '+
+    box.innerHTML='<p>Please call or text me at <a href="tel:+18482305995">(848) 230-5995</a> '+
       'to cancel this one.</p>';
     return;
   }
@@ -1054,7 +1054,7 @@ async function doCancel(id){
     // Say plainly it is still booked. A client who thinks they cancelled and
     // did not is how Sandy ends up waiting for someone who never comes.
     box.innerHTML='<p>'+e.message+'. This appointment is <strong>still booked</strong>. '+
-      'Please try again, or call or text Sandy at <a href="tel:+18482305995">(848) 230-5995</a>.</p>'+
+      'Please try again, or call or text me at <a href="tel:+18482305995">(848) 230-5995</a>.</p>'+
       '<div class="up-acts"><button onclick="renderUpcoming()">Back</button></div>';
     return;
   }
@@ -1068,7 +1068,7 @@ function doReschedule(id){
   if(!again.length){
     // The menu changed under this booking; sending them round the loop would
     // only lose the appointment they already have.
-    alertLine(id,'Please call or text Sandy at (848) 230-5995 to move this one.');
+    alertLine(id,'Please call or text me at (848) 230-5995 to move this one.');
     return;
   }
   rescheduleId=id; movingFrom=b; picked=again;
@@ -1277,7 +1277,7 @@ async function findMine(){
     data=await r.json().catch(function(){return{}});
     if(!r.ok) throw new Error(data.error||'That did not go through');
   }catch(e){
-    msg.textContent=e.message+'. Please try again, or call or text Sandy at (848) 230-5995.';
+    msg.textContent=e.message+'. Please try again, or call or text me at (848) 230-5995.';
     btn.disabled=false; return;
   }
   btn.disabled=false;
@@ -1295,7 +1295,7 @@ async function findMine(){
       ? 'I couldn’t find a visit for today under that number and name. You can pay me in the chair, '+
         'or call or text <a href="tel:+18482305995">(848) 230-5995</a>.'
       : 'I couldn’t find an upcoming appointment under that number and name. '+
-        'Please call or text Sandy at <a href="tel:+18482305995">(848) 230-5995</a>.');
+        'Please call or text me at <a href="tel:+18482305995">(848) 230-5995</a>.');
     return;
   }
   const ids=new Set(found.map(b=>b.id));
@@ -1383,7 +1383,7 @@ async function confirmIt(){
     el('confErr').textContent=e.message+(rescheduleId
       ? '. Your appointment has not moved and is still booked at the original time.'
       : '. Nothing has been booked, so nothing is held for you.')+
-      ' Please try again, or call or text Sandy at (848) 230-5995.';
+      ' Please try again, or call or text me at (848) 230-5995.';
     btn.disabled=false; btn.textContent=label;
     return;
   }
