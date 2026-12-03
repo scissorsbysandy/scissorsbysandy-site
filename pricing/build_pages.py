@@ -274,7 +274,9 @@ GIFT_JS = """  <script>
     if (mine.ref !== ref) mine = {};
     f.classList.add('hidden'); done.classList.remove('hidden');
     done.innerHTML = '<p class="gift-wait">Checking your payment\\u2026</p>';
-    var sec = $('buy'), toBuy = function () { if (sec && sec.scrollIntoView) sec.scrollIntoView(); };
+    // Jump straight to the thank-you. 'instant': the site scrolls smoothly, and a
+    // smooth scroll gets cut short while the page is still loading.
+    var sec = $('buy'), toBuy = function () { if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'instant', block: 'start' }); };
     toBuy(); if (document.readyState !== 'complete') window.addEventListener('load', toBuy, { once: true });
     var tries = 0;
     function thanks(r) {
@@ -284,6 +286,7 @@ GIFT_JS = """  <script>
         ' is paid. It&rsquo;s on its way to your inbox now, ready to print or forward.</p>' +
         '<p>Don&rsquo;t see it in a few minutes? Check your spam folder, or text me at <a href="sms:+18482305995">(848) 230-5995</a>.</p>' +
         '<p><a class="btn btn-line-dark" href="/gift-certificates/#buy">Buy Another</a></p>';
+      toBuy();
       if (window.gtag && !mine.counted) { gtag('event', 'gift_purchase', { service: svc || '' }); try { mine.counted = true; sessionStorage.setItem('sbs_gift', JSON.stringify(mine)); } catch (_) {} }
     }
     function notYet() {
