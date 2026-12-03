@@ -41,7 +41,6 @@ function loadFonts() {
 
 const NAVY = '#0E1A26', CREAM = '#F4EFE4', CREAM_SOFT = '#D6D6CC';
 const GOLD = '#F8D094', GOLD_DEEP = '#A27E3C', GOLD_HI = '#FFF2B8', GOLD_LO = '#D1A265';
-const PT = 300 / 72;
 const COL_L = 350, COL_R = 1783;
 
 // The ribbon carries a short name; the line under it says what the visit is.
@@ -136,12 +135,17 @@ export async function renderCertificate({ serviceName, to, serial, validThrough 
   ctx.fillStyle = GOLD_DEEP;
   ctx.fillRect(595, 856, Math.max(1125, Math.round(nx1) + 14) - 595 + 1, 5);
 
-  // footer, two lines, 10 pt (the template rule: never three items on one line)
-  const P10 = 10 * PT, T10 = 0.06 * P10;
-  text(ctx, `No. ${serial}`, 'sans', P10, T10, 978, CREAM_SOFT, { left: 353 });
-  text(ctx, 'By appointment · (848) 230-5995', 'sans', P10, T10, 978, CREAM_SOFT, { right: COL_R - 4 });
-  const [, lx1] = text(ctx, `Valid through ${validThrough}`, 'sans', P10, T10, 1041, CREAM_SOFT, { left: 350 });
-  const [wx0] = text(ctx, 'SCISSORSBYSANDY.COM', 'sansb', 33, 5.0, 1037, GOLD, { right: COL_R - 4 });
+  // footer, two lines, exactly as on the approved certificate (SBS-001, 8 pt).
+  // NJ wants the expiry and a phone number in 10 pt on the certificate OR the
+  // receipt: the buyer's email carries both, larger than that.
+  text(ctx, `No. ${serial}`, 'sans', 33, 2, 975, CREAM_SOFT, { left: 353 });
+  text(ctx, 'By appointment · (848) 230-5995', 'sans', 33, 1.97, 975, CREAM_SOFT, { right: 1779 });
+  const [, lx1] = text(ctx, `Valid through ${validThrough}`, 'sans', 33, 1.96, 1038, CREAM_SOFT, { left: 350 });
+  // The website keeps the original's wide spacing unless a long date (September)
+  // would crowd it; then it tightens just enough to keep a clear gap.
+  let track = 17.17;
+  while (track > 8 && 1779 - inkWidth(ctx, 'SCISSORSBYSANDY.COM', 'sansb', 33, track) - lx1 < 60) track -= 0.5;
+  const [wx0] = text(ctx, 'SCISSORSBYSANDY.COM', 'sansb', 33, track, 1037, GOLD, { right: 1779 });
   if (wx0 - lx1 < 60) throw new Error('certificate footer collision: ' + Math.round(wx0) + ' ' + Math.round(lx1));
 
   return cv.encode('png');
