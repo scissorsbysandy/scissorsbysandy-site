@@ -47,6 +47,11 @@ check('nonsense is not a number', normalizeSerial('') === '' && normalizeSerial(
   const c = await lookupCertificate('sbs w1', { store });
   check('a paid online certificate is valid', c.status === 'valid' && c.kind === 'online' && c.serviceId === EXEC, JSON.stringify(c));
   check('an unknown online number is unknown', (await lookupCertificate('SBS-W999', { store })).status === 'unknown');
+  // Sold before the index existed: found by looking through the purchases, then indexed.
+  await soldOnline(store, 'SBS-W004'); store.m.delete('serial/SBS-W004');
+  const old = await lookupCertificate('SBS-W004', { store });
+  check('a certificate from before the index is still found', old.status === 'valid' && old.serial === 'SBS-W004', JSON.stringify(old));
+  check('...and indexed for next time', store.m.has('serial/SBS-W004'));
   await soldOnline(store, 'SBS-W002', { status: 'pending' });
   check('an unpaid purchase is not a certificate', (await lookupCertificate('SBS-W002', { store })).status === 'unknown');
   await soldOnline(store, 'SBS-W003', { validThrough: 'January 5, 2025' });

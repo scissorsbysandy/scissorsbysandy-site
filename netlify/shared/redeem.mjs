@@ -73,6 +73,23 @@ async function heldElsewhere(hold, { bookingId = '', idem = '', bookingLive, now
 }
 
 /**
+ * Certificates numbered before the serial/ index existed (2 Dec 2026) are found
+ * by looking through the purchases, and indexed so the next lookup is direct.
+ */
+async function findBySerial(store, serial) {
+  const { blobs = [] } = (await store.list()) || {};
+  for (const { key } of blobs) {
+    if (!isRef(key)) continue;
+    const r = await store.get(key, { type: 'json' });
+    if (r && r.serial === serial) {
+      try { await store.setJSON('serial/' + serial, { ref: key }); } catch { /* the lookup still works */ }
+      return r;
+    }
+  }
+  return null;
+}
+
+/**
  * What a number is, and whether it can be used now.
  * -> { serial, kind: 'online'|'printed', serviceId (null: the client says), serviceName, status }
  *    status: 'valid' | 'used' | 'expired' | 'unknown'
@@ -85,7 +102,8 @@ export async function lookupCertificate(raw, { store, bookingId = '', idem = '',
 
   if (serial.startsWith('SBS-W') || serial.startsWith('SBS-TEST-')) {
     const ix = await store.get('serial/' + serial, { type: 'json' });
-    const r = isRef(ix?.ref) ? await store.get(ix.ref, { type: 'json' }) : null;
+    let r = isRef(ix?.ref) ? await store.get(ix.ref, { type: 'json' }) : null;
+    if (!r) r = await findBySerial(store, serial);
     if (!r || r.serial !== serial || !['paid', 'sent'].includes(r.status)) return { serial, status: 'unknown' };
     const base = { serial, kind: 'online', serviceId: r.serviceId, serviceName: r.serviceName, to: r.to, validThrough: r.validThrough };
     const until = isoDay(r.validThrough);
