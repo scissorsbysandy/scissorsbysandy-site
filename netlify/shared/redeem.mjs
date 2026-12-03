@@ -10,9 +10,11 @@
  * Two kinds of certificate:
  *   SBS-W001 ...  bought on the website. Everything is on record: the service,
  *                 that it was paid, and the date it runs out.
- *   SBS-001 ...   printed ones from the shop. The numbers are known but the
- *                 sales aren't on record here, so the booking note asks Sandy to
- *                 check the number against her own records. SBS-001 is The
+ *   SBS-001 ...   printed ones from the shop. The numbers are known. One
+ *                 rung up in Square as a Gift Certificate with its number in
+ *                 the note is on record (printed/SBS-023, see shopsales.mjs);
+ *                 otherwise the booking note asks Sandy to check the number
+ *                 against her own records. SBS-001 is The
  *                 Executive, SBS-002 to SBS-021 The Majesty, and SBS-022 to
  *                 SBS-046 have the service written in by hand, so the client
  *                 says which of their services it is for.
@@ -115,6 +117,13 @@ export async function lookupCertificate(raw, { store, bookingId = '', idem = '',
   if (!p) return { serial, status: 'unknown' };
   const base = { serial, kind: 'printed', serviceId: p.serviceId,
     serviceName: p.serviceId === MAJESTY ? 'The Majesty Hot Towel Shave' : p.serviceId === EXECUTIVE ? 'The Executive' : '' };
+  // Sold at the shop and rung up as a Gift Certificate in Square (shopsales.mjs):
+  // the service and the sale are on record, so Sandy has nothing to check.
+  const sold = await store.get('printed/' + serial, { type: 'json' });
+  if (sold?.serviceId) {
+    Object.assign(base, { recorded: true, serviceId: p.serviceId || sold.serviceId,
+      serviceName: p.serviceId ? base.serviceName : (sold.serviceName || ''), ...(sold.to ? { to: sold.to } : {}) });
+  }
   return { ...base, status: (await busy()) ? 'used' : 'valid' };
 }
 
@@ -181,7 +190,7 @@ export const GIFT_MARK = 'GIFT CERTIFICATE';
 export function giftNoteLine({ cert, serviceId, serviceName, price }) {
   const amount = '$' + (Math.round(Number(price) * 100) / 100).toFixed(2).replace(/\.00$/, '');
   return `${GIFT_MARK} ${cert.serial}: covers ${serviceName} (${amount}). Don't charge for it.` +
-    (cert.kind === 'printed' ? ' Printed certificate: check the number against your records.' : '') +
+    (cert.kind === 'printed' && !cert.recorded ? ' Printed certificate: check the number against your records.' : '') +
     ` [gift ${serviceId}]`;
 }
 /** { serial, serviceName, price, serviceId, printed } from a booking's note, or null. */
