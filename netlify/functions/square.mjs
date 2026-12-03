@@ -50,7 +50,7 @@ const json = (status, body) => new Response(JSON.stringify(body), {
   headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
 });
 
-async function square(path, { method = 'GET', body } = {}) {
+export async function square(path, { method = 'GET', body } = {}) {
   const res = await fetch(HOST + path, {
     method,
     headers: {
@@ -81,7 +81,7 @@ async function square(path, { method = 'GET', body } = {}) {
 
 let cachedSetup = null;
 
-async function setup() {
+export async function setup() {
   if (cachedSetup) return cachedSetup;
 
   const { locations = [] } = await square('/v2/locations');

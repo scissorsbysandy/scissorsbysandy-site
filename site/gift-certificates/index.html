@@ -15,12 +15,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="SBS">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="description" content="A haircut or hot towel shave as a gift. Personalized barber gift certificates for any service, by call or text, ready to print or forward. Old Bridge, NJ.">
+  <meta name="description" content="A haircut or hot towel shave as a gift. Barber gift certificates for any service, bought online or by call or text, ready to print or forward. Old Bridge, NJ.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Scissors by Sandy">
   <meta property="og:url" content="https://scissorsbysandy.com/gift-certificates/">
   <meta property="og:title" content="Barber Gift Certificates, Old Bridge NJ | Scissors by Sandy">
-  <meta property="og:description" content="A haircut or hot towel shave as a gift. Personalized barber gift certificates for any service, by call or text, ready to print or forward. Old Bridge, NJ.">
+  <meta property="og:description" content="A haircut or hot towel shave as a gift. Barber gift certificates for any service, bought online or by call or text, ready to print or forward. Old Bridge, NJ.">
   <meta property="og:image" content="https://scissorsbysandy.com/og-image.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -28,7 +28,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Barber Gift Certificates, Old Bridge NJ | Scissors by Sandy">
-  <meta name="twitter:description" content="A haircut or hot towel shave as a gift. Personalized barber gift certificates for any service, by call or text, ready to print or forward. Old Bridge, NJ.">
+  <meta name="twitter:description" content="A haircut or hot towel shave as a gift. Barber gift certificates for any service, bought online or by call or text, ready to print or forward. Old Bridge, NJ.">
   <meta name="twitter:image" content="https://scissorsbysandy.com/og-image.jpg">
   <link rel="preconnect" href="https://www.googletagmanager.com">
 <link rel="preload" href="/fonts/cormorant-garamond-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -39,7 +39,7 @@
   "@type": "Service",
   "name": "Barber Gift Certificates in Old Bridge, NJ",
   "url": "https://scissorsbysandy.com/gift-certificates/",
-  "description": "A haircut or hot towel shave as a gift. Personalized barber gift certificates for any service, by call or text, ready to print or forward. Old Bridge, NJ.",
+  "description": "A haircut or hot towel shave as a gift. Barber gift certificates for any service, bought online or by call or text, ready to print or forward. Old Bridge, NJ.",
   "provider": {
     "@type": "BarberShop",
     "@id": "https://scissorsbysandy.com/#barbershop",
@@ -108,7 +108,15 @@
       "name": "How do I get one?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Call or text me at (848) 230-5995. I'll prepare it and email it to you, ready to print or to forward. Printed certificates are also ready at the shop."
+        "text": "Buy it right here on this page, or call or text me at (848) 230-5995. I'll make it out and email it to you, ready to print or to forward. Printed certificates are also ready at the shop."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I pay?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Online on this page, by card, Apple Pay or Google Pay. If you'd rather pay in person, call or text me and pick it up at the shop."
       }
     },
     {
@@ -132,7 +140,7 @@
       "name": "Can I order several, for a team or for clients?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "Yes. Tell me how many you need and who they're for, and I'll prepare each one with its own name."
+        "text": "Yes. Buy each one here, or tell me how many you need and who they're for, and I'll prepare each one with its own name."
       }
     },
     {
@@ -727,6 +735,36 @@
   .cert-hero img,.cert-pair img{display:block;width:100%;height:auto;border-radius:3px;box-shadow:0 12px 32px rgba(14,26,38,.30)}
   .cert-hero figcaption,.cert-pair figcaption{text-align:center;margin-top:.9rem;font-size:.92rem;color:var(--ink-soft)}
   .cert-note{max-width:60ch;margin:2.4rem auto 0;text-align:center;font-family:var(--serif);font-style:italic;font-size:1.1rem;color:var(--ink-soft)}
+  /* gift certificates: buy online */
+  .hero-call{margin-top:1.1rem;font-size:.9rem;color:var(--cream-soft)}
+  .hero-call a{color:var(--gold);text-decoration:none;border-bottom:1px solid rgba(248,208,148,.5)}
+  #buy{background:var(--cream);border-top:5px solid var(--gold-deep);scroll-margin-top:110px}
+  #buy .hidden{display:none}
+  .gift-form,.gift-done{max-width:460px;margin:0 auto;background:#fff;border:1px solid rgba(162,126,60,.45);padding:1.6rem 1.4rem}
+  .gift-form .field{margin-bottom:1.05rem}
+  .gift-form label{display:block;font-size:.62rem;letter-spacing:.2em;text-transform:uppercase;color:var(--gold-text);margin-bottom:.4rem}
+  .gift-form label .opt{letter-spacing:.05em;text-transform:none;color:var(--ink-soft)}
+  .gift-form input,.gift-form select,.gift-form textarea{width:100%;padding:.75rem .85rem;border:1px solid rgba(22,41,60,.25);border-radius:0;
+    background:#fff;font-family:var(--sans);font-size:1rem;font-weight:300;color:var(--ink);-webkit-appearance:none;appearance:none}
+  .gift-form select{background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237F622F' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right .9rem center;padding-right:2.4rem}
+  .gift-form input:focus,.gift-form select:focus,.gift-form textarea:focus{outline:none;border-color:var(--gold-deep);box-shadow:0 0 0 3px rgba(248,208,148,.3)}
+  .gift-form .two{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+  @media (max-width:380px){ .gift-form .two{grid-template-columns:1fr;gap:0} }
+  .gift-form .field-hint{font-size:.78rem;color:var(--ink-soft);margin-top:.3rem;line-height:1.4}
+  .gift-form .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+  .gift-total{display:flex;justify-content:space-between;gap:1rem;align-items:baseline;border-top:1px solid rgba(162,126,60,.35);padding:.9rem 0 1rem;font-family:var(--serif);font-size:1.2rem;color:var(--ink)}
+  .gift-total:empty{display:none}
+  .gift-total span{font-weight:600}
+  .gift-form .btn{width:100%;border:0;cursor:pointer;font-family:var(--sans)}
+  .gift-form .btn:disabled{opacity:.6;cursor:default}
+  .gift-err{color:#9b2c2c;font-size:.88rem;margin-top:.7rem;line-height:1.45}
+  .gift-err:empty{display:none}
+  .gift-fine{font-size:.78rem;color:var(--ink-soft);margin-top:.9rem;line-height:1.5;text-align:center}
+  .gift-done{text-align:center;margin-bottom:1.4rem}
+  .gift-done h3{font-family:var(--serif);font-weight:600;font-size:1.7rem;color:var(--navy);margin-bottom:.6rem}
+  .gift-done p{margin-bottom:.8rem;line-height:1.6;color:var(--ink)}
+  .gift-done .btn-line-dark{display:inline-block;padding:.8rem 1.8rem;border:1px solid var(--navy);color:var(--navy);text-decoration:none;letter-spacing:.2em;text-transform:uppercase;font-size:.72rem}
+  .gift-wait{font-style:italic;color:var(--ink-soft)}
   .guide-grid.steps{counter-reset:step}
   .guide-grid.steps div{counter-increment:step}
   .guide-grid.steps h3::before{content:counter(step) ". ";color:var(--gold-deep)}
@@ -833,9 +871,10 @@
   <p class="tagline">Made out for the service you choose</p>
   <p class="page-intro">A haircut or a hot towel shave is a gift that gets used. I make each certificate for the service you choose, with their name on it, ready to print or forward.</p>
   <div class="cta-row">
-    <a class="btn btn-gold" data-gift="text" href="sms:+18482305995?&amp;body=Hi%20Sandy%2C%20I%27d%20like%20a%20gift%20certificate%20for%20">Text Sandy</a>
-    <a class="btn btn-line" data-gift="call" href="tel:+18482305995">Call (848) 230-5995</a>
+    <a class="btn btn-gold" data-gift="buy" href="#buy">Buy a Gift Certificate</a>
+    <a class="btn btn-line" data-gift="text" href="sms:+18482305995?&amp;body=Hi%20Sandy%2C%20I%27d%20like%20a%20gift%20certificate%20for%20">Text Sandy</a>
   </div>
+  <p class="hero-call">Or call me at <a data-gift="call" href="tel:+18482305995">(848) 230-5995</a></p>
 </header>
 
 <main id="main">
@@ -859,12 +898,145 @@
   <p class="cert-note">These are samples. Yours carries its own number, the name you give me, and the service you choose. The price is never printed on it.</p>
 </section>
 
+<section id="buy">
+  <h2 class="sec-head">Buy Online</h2>
+  <p class="sec-sub">Pay here, and I&rsquo;ll email it to you</p>
+  <form class="gift-form" id="giftForm" novalidate>
+    <div class="field"><label for="gService">Service</label>
+      <select id="gService" name="service" required>
+        <option value="">Choose a service</option>
+        <optgroup label="Precision Haircuts">
+          <option value="G4JZOME4BD7FALXANU2OTDGK" data-slug="executive" data-name="The Executive" data-price="60">The Executive, $60</option>
+          <option value="ERJFFGMXRX3B4SW6ZAKSN3X5" data-slug="signature" data-name="The Signature" data-price="50">The Signature, $50</option>
+          <option value="3HGRUTGNGEQEQMMRGLW7JYIK" data-slug="freshfade" data-name="The Fresh Fade" data-price="50">The Fresh Fade, $50</option>
+          <option value="66ULXO2X4RNYVH4LVQH3356B" data-slug="regiment" data-name="The Regiment" data-price="45">The Regiment, $45</option>
+          <option value="LNJVFE3TXRCNO7AAUIRF6JLA" data-slug="royalroots" data-name="The Royal Roots" data-price="40">The Royal Roots, $40</option>
+        </optgroup>
+        <optgroup label="Packages">
+          <option value="37CVXAVTRTNXE36X5DIO27WF" data-slug="sovereign" data-name="The Sovereign" data-price="120">The Sovereign, $120</option>
+          <option value="ZURPZH237BD55DIIFF2YOWKA" data-slug="regent" data-name="The Regent" data-price="115">The Regent, $115</option>
+          <option value="L7XIHBM6KSWAJSYAONHPLVCQ" data-slug="ambassador" data-name="The Ambassador" data-price="95">The Ambassador, $95</option>
+          <option value="IHW3FIRZIQWGBL457QOWBMXM" data-slug="officer" data-name="The Officer" data-price="90">The Officer, $90</option>
+          <option value="GJZNO47N4FAIDXOYDBFGN46I" data-slug="gentleman" data-name="The Gentleman" data-price="80">The Gentleman, $80</option>
+          <option value="KT26RM2NE7CHNEZ6YSCPEAG3" data-slug="diplomat" data-name="The Diplomat" data-price="80">The Diplomat, $80</option>
+        </optgroup>
+        <optgroup label="Signature Shaves &amp; Beard">
+          <option value="HI56BUDBSE5WKJFY33OUZBVJ" data-slug="majesty" data-name="The Majesty Hot Towel Shave" data-price="75">The Majesty Hot Towel Shave, $75</option>
+          <option value="CFNEMC3HO7YDHPXPKPVQ2DGA" data-slug="royal" data-name="The Royal Hot Towel Shave" data-price="55">The Royal Hot Towel Shave, $55</option>
+          <option value="WDS26BGIDDD5D4E7MZTWYVYX" data-slug="statesman" data-name="The Statesman Beard Shaping" data-price="35">The Statesman Beard Shaping, $35</option>
+        </optgroup>
+        <optgroup label="Treatments">
+          <option value="ZEQ3DI2J7GKK4L5CKQUCBEYP" data-slug="minifacial" data-name="Mini Facial" data-price="50">Mini Facial, $50</option>
+          <option value="7LPRQDPYVVJWEBMXLLABCN2V" data-slug="scalp" data-name="Scalp Treatment" data-price="35">Scalp Treatment, $35</option>
+        </optgroup>
+        <optgroup label="Grooming &amp; Waxing">
+          <option value="V2W2YBV37OGAD7BILK6ZUE3J" data-slug="nosewax" data-name="Nose Waxing" data-price="25">Nose Waxing, $25</option>
+          <option value="RJAFT6KQBA6Z2BCO7M5ZGPOS" data-slug="earwax" data-name="Ear Waxing" data-price="20">Ear Waxing, $20</option>
+          <option value="SFAQRXJRFDUSOAOX56AFAJ34" data-slug="browwax" data-name="Eyebrow Waxing" data-price="20">Eyebrow Waxing, $20</option>
+        </optgroup>
+        <optgroup label="Color">
+          <option value="IMA7CYOPBBT3SEAGSN6KIYBA" data-slug="greyblend" data-name="Grey Blending" data-price="55">Grey Blending, $55</option>
+        </optgroup>
+      </select></div>
+    <div class="field"><label for="gTo">Name on the certificate</label>
+      <input id="gTo" name="to" maxlength="40" autocomplete="off" placeholder="Dad, Grandpa, or his name" required></div>
+    <div class="two">
+      <div class="field"><label for="gFn">Your first name</label><input id="gFn" name="firstName" maxlength="40" autocomplete="given-name" required></div>
+      <div class="field"><label for="gLn">Your last name</label><input id="gLn" name="lastName" maxlength="40" autocomplete="family-name"></div>
+    </div>
+    <div class="field"><label for="gEm">Your email</label>
+      <input id="gEm" name="email" type="email" inputmode="email" maxlength="120" autocomplete="email" aria-describedby="gEmHint" required>
+      <div class="field-hint" id="gEmHint">I&rsquo;ll send the certificate here, ready to print or forward.</div></div>
+    <div class="field"><label for="gPh">Your mobile <span class="opt">(optional)</span></label>
+      <input id="gPh" name="phone" type="tel" maxlength="30" autocomplete="tel"></div>
+    <div class="field"><label for="gMsg">Anything I should know? <span class="opt">(optional)</span></label>
+      <textarea id="gMsg" name="message" rows="2" maxlength="300" placeholder="It&rsquo;s for his birthday on the 20th"></textarea></div>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div class="gift-total" id="gTotal" aria-live="polite"></div>
+    <button class="btn btn-gold" type="submit" id="gBtn">Continue to Payment</button>
+    <div class="gift-err" id="gErr" role="alert"></div>
+    <p class="gift-fine">Secure checkout by Square: Apple&nbsp;Pay, Google&nbsp;Pay or card. Valid two years from purchase. Rather pay in person? Call or text me and pick it up at the shop.</p>
+  </form>
+  <div class="gift-done hidden" id="giftDone" aria-live="polite"></div>
+  <script>
+  // Buy a gift certificate: the server prices it from Square and returns
+  // Square's checkout page. Back from Square, ?bought=GIFT-XXXXXXXX shows the thank-you.
+  (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var f = $('giftForm'), done = $('giftDone'), sel = $('gService');
+    if (!f) return;
+    var esc = function (t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
+    var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    function total() {
+      var o = sel.options[sel.selectedIndex];
+      $('gTotal').innerHTML = o && o.value ? '<b>' + esc(o.getAttribute('data-name')) + '</b><span>$' + esc(o.getAttribute('data-price')) + '</span>' : '';
+    }
+    sel.addEventListener('change', total);
+    // A link like /gift-certificates/?service=majesty#buy picks the service.
+    var want = new URLSearchParams(location.search).get('service');
+    if (want) for (var i = 0; i < sel.options.length; i++) if (sel.options[i].getAttribute('data-slug') === want) sel.selectedIndex = i;
+    total();
+    function err(m, el) { $('gErr').textContent = m || ''; if (el) el.focus(); return false; }
+    f.addEventListener('submit', function (e) {
+      e.preventDefault(); err('');
+      var d = { action: 'buy', service: sel.value, to: $('gTo').value.trim(), firstName: $('gFn').value.trim(),
+        lastName: $('gLn').value.trim(), email: $('gEm').value.trim(), phone: $('gPh').value.trim(),
+        message: $('gMsg').value.trim(), website: f.website.value };
+      if (!d.service) return err('Please choose a service.', sel);
+      if (!d.to) return err('Please add the name to put on the certificate.', $('gTo'));
+      if (!d.firstName) return err('Please add your name.', $('gFn'));
+      if (!EMAIL.test(d.email)) return err('Please check your email address, so I can send you the certificate.', $('gEm'));
+      var b = $('gBtn'); b.disabled = true; b.textContent = 'Opening checkout\u2026';
+      var o = sel.options[sel.selectedIndex];
+      fetch('/api/gift', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (x) {
+          if (!x.ok || !x.j.url) throw new Error(x.j.error || "I couldn't open the checkout just now. Please try again, or call or text me at (848) 230-5995.");
+          try { sessionStorage.setItem('sbs_gift', JSON.stringify({ ref: x.j.ref, to: d.to, firstName: d.firstName, service: o.getAttribute('data-name') })); } catch (_) {}
+          if (window.gtag) gtag('event', 'gift_checkout', { service: o.getAttribute('data-slug') });
+          location.href = x.j.url;
+        })
+        .catch(function (x) { err(x.message); b.disabled = false; b.textContent = 'Continue to Payment'; });
+    });
+
+    var ref = new URLSearchParams(location.search).get('bought');
+    if (!ref || !/^GIFT-[A-Z2-9]{8}$/.test(ref)) return;
+    var mine = {}; try { mine = JSON.parse(sessionStorage.getItem('sbs_gift') || '{}'); } catch (_) {}
+    if (mine.ref !== ref) mine = {};
+    f.classList.add('hidden'); done.classList.remove('hidden');
+    done.innerHTML = '<p class="gift-wait">Checking your payment\u2026</p>';
+    var sec = $('buy'); if (sec && sec.scrollIntoView) sec.scrollIntoView();
+    var tries = 0;
+    function thanks(r) {
+      var who = r.firstName || mine.firstName, svc = r.service || mine.service, to = r.to || mine.to;
+      done.innerHTML = '<h3>Thank you' + (who ? ', ' + esc(who) : '') + '.</h3>' +
+        '<p>Your gift certificate' + (svc ? ' for <b>' + esc(svc) + '</b>' : '') + (to ? ', made out to <b>' + esc(to) + '</b>,' : '') +
+        ' is paid. I&rsquo;ll make it out and email it to you within a day, ready to print or forward.</p>' +
+        '<p>Your receipt is on its way to your inbox too.</p>' +
+        '<p><a class="btn btn-line-dark" href="/gift-certificates/#buy">Buy Another</a></p>';
+      if (window.gtag && !mine.counted) { gtag('event', 'gift_purchase', { service: svc || '' }); try { mine.counted = true; sessionStorage.setItem('sbs_gift', JSON.stringify(mine)); } catch (_) {} }
+    }
+    function notYet() {
+      done.innerHTML = '<p>I don&rsquo;t see the payment yet. If you finished paying, you&rsquo;ll get an email from me shortly. ' +
+        'If you didn&rsquo;t, you can try again below, or call or text me at <a href="tel:+18482305995">(848) 230-5995</a>.</p>';
+      f.classList.remove('hidden'); $('gBtn').disabled = false;
+    }
+    (function check() {
+      fetch('/api/gift', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'status', ref: ref }) })
+        .then(function (r) { return r.json(); })
+        .then(function (r) { if (r && r.paid) return thanks(r); if (++tries < 20) setTimeout(check, 3000); else notYet(); })
+        .catch(function () { if (++tries < 20) setTimeout(check, 3000); else notYet(); });
+    })();
+  })();
+  </script>
+</section>
+
 <section class="guide" id="guide">
   <h2 class="sec-head">How It Works</h2>
-  <p class="sec-sub">Four steps, one call or text</p>
+  <p class="sec-sub">Four simple steps</p>
   <div class="guide-grid steps">
     <div><h3>Choose the service</h3><p>Any service on my menu, or a package. Not sure? Tell me who it's for and I'll help you pick.</p></div>
-    <div><h3>Call or text me</h3><p>(848) 230-5995. Give me the name to put on it.</p></div>
+    <div><h3>Buy it here, or call or text me</h3><p>Pay online on this page and give me the name to put on it. Or call or text (848) 230-5995.</p></div>
     <div><h3>Print it or forward it</h3><p>I email the certificate to you, ready to print or to forward. Printed certificates are also ready at the shop.</p></div>
     <div><h3>They book when they're ready</h3><p>Online at scissorsbysandy.com, or by call or text. It's valid for two years from purchase.</p></div>
   </div>
@@ -930,7 +1102,11 @@
       </details>
       <details class="faq-item">
         <summary>How do I get one?</summary>
-        <p>Call or text me at (848) 230-5995. I'll prepare it and email it to you, ready to print or to forward. Printed certificates are also ready at the shop.</p>
+        <p>Buy it right here on this page, or call or text me at (848) 230-5995. I'll make it out and email it to you, ready to print or to forward. Printed certificates are also ready at the shop.</p>
+      </details>
+      <details class="faq-item">
+        <summary>How do I pay?</summary>
+        <p>Online on this page, by card, Apple Pay or Google Pay. If you'd rather pay in person, call or text me and pick it up at the shop.</p>
       </details>
       <details class="faq-item">
         <summary>How long is it valid?</summary>
@@ -942,7 +1118,7 @@
       </details>
       <details class="faq-item">
         <summary>Can I order several, for a team or for clients?</summary>
-        <p>Yes. Tell me how many you need and who they're for, and I'll prepare each one with its own name.</p>
+        <p>Yes. Buy each one here, or tell me how many you need and who they're for, and I'll prepare each one with its own name.</p>
       </details>
       <details class="faq-item">
         <summary>How do they book?</summary>
