@@ -274,7 +274,8 @@ GIFT_JS = """  <script>
     if (mine.ref !== ref) mine = {};
     f.classList.add('hidden'); done.classList.remove('hidden');
     done.innerHTML = '<p class="gift-wait">Checking your payment\\u2026</p>';
-    var sec = $('buy'); if (sec && sec.scrollIntoView) sec.scrollIntoView();
+    var sec = $('buy'), toBuy = function () { if (sec && sec.scrollIntoView) sec.scrollIntoView(); };
+    toBuy(); if (document.readyState !== 'complete') window.addEventListener('load', toBuy, { once: true });
     var tries = 0;
     function thanks(r) {
       var who = r.firstName || mine.firstName, svc = r.service || mine.service, to = r.to || mine.to;
