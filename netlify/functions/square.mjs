@@ -26,6 +26,10 @@ const HOST = process.env.SQUARE_ENV === 'sandbox'
   ? 'https://connect.squareupsandbox.com'
   : 'https://connect.squareup.com';
 
+import { getStore } from '@netlify/blobs';
+import { catalogService } from '../shared/gift.mjs';
+import { matchCertificate, reserve, attach, release, giftNoteLine, giftFromNote } from '../shared/redeem.mjs';
+
 const TOKEN = process.env.SQUARE_ACCESS_TOKEN;
 
 // Stamped on every booking this Function creates, and the thing the shop's
@@ -371,7 +375,28 @@ async function findOrCreateCustomer({ firstName, lastName, phone, email }) {
 
 /* ---------- create the booking ------------------------------------------ */
 
-async function createBooking(p) {
+/**
+ * Gift certificates live in the same store as their purchases: the live site's
+ * own, and a separate one for previews. Same rule as functions/gift.mjs.
+ */
+export function giftStore(context) {
+  if (globalThis.__SBS_TEST_GIFT_STORE__) return globalThis.__SBS_TEST_GIFT_STORE__;   // tests only
+  const live = context?.deploy?.context === 'production';
+  return getStore({ name: live ? 'gifts' : 'gifts-preview', consistency: 'strong' });
+}
+
+/** Does this booking still stand? A gift certificate's hold lapses once it doesn't. */
+export async function bookingLive(bookingId) {
+  try {
+    const b = await getBooking(bookingId);
+    return !(String(b.status).startsWith('CANCELLED') || b.status === 'DECLINED');
+  } catch (err) {
+    if (err.status === 400) return false;                     // Square has no such booking
+    return true;                                              // can't tell: keep the hold
+  }
+}
+
+async function createBooking(p, { store } = {}) {
   // Confirmations and reminders go by email only, so a new booking needs one.
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(p.email || '').trim()))
     throw Object.assign(new Error('Please enter your email so I can send your confirmation'), { status: 400 });
@@ -379,12 +404,26 @@ async function createBooking(p) {
   const serviceIds = asServices(p.services ?? p.service);
   const segments = await buildSegments(serviceIds);
   await assertStillFree(serviceIds, p.startAt);
-  const customerId = await findOrCreateCustomer(p);
+  const idem = String(p.idempotencyKey || crypto.randomUUID());
 
-  const { booking } = await square('/v2/bookings', {
+  // A gift certificate: check it against this visit, then hold it for this
+  // booking before the booking exists, so two people can't book the same one.
+  let gift = null;
+  if (p.giftCert) {
+    if (!store) throw Object.assign(new Error('Gift certificates are not available just now'), { status: 400 });
+    const { cert, serviceId } = await matchCertificate(p.giftCert, serviceIds, { store, chosen: p.giftService, idem, bookingLive });
+    const svc = await catalogService(square, serviceId);
+    gift = { cert, serviceId, serviceName: svc.name, price: svc.price.amount / 100 };
+  }
+  const customerId = await findOrCreateCustomer(p);
+  if (gift) await reserve(gift.cert.serial, { store, serviceId: gift.serviceId, idem, bookingLive });
+
+  let booking;
+  try {
+    ({ booking } = await square('/v2/bookings', {
     method: 'POST',
     body: {
-      idempotency_key: p.idempotencyKey || crypto.randomUUID(),
+      idempotency_key: idem,
       booking: {
         location_id: locationId,
         start_at: p.startAt,
@@ -397,12 +436,21 @@ async function createBooking(p) {
         // someone has booked cannot tell the two apart and stays silent.
         // This note is the difference. It is the seller's field, so no client
         // ever sees it, and it says plainly where the booking came from.
-        seller_note: WEB_BOOKING_NOTE,
+        // A gift certificate adds its own line: what it covers, and not to charge for it.
+        seller_note: [WEB_BOOKING_NOTE, gift && giftNoteLine(gift)].filter(Boolean).join('\n'),
         appointment_segments: segments,
       },
     },
-  });
-  return { id: booking.id, status: booking.status, startAt: booking.start_at };
+  }));
+  } catch (err) {
+    if (gift) await release(gift.cert.serial, { store, idem }).catch(() => {});
+    throw err;
+  }
+  if (gift) await attach(gift.cert.serial, booking.id, { store, serviceId: gift.serviceId, idem });
+  return {
+    id: booking.id, status: booking.status, startAt: booking.start_at,
+    ...(gift ? { gift: { serial: gift.cert.serial, serviceId: gift.serviceId, serviceName: gift.serviceName, price: gift.price } } : {}),
+  };
 }
 
 /* ---------- changing a booking ------------------------------------------ */
@@ -445,7 +493,7 @@ function assertNotTooLate(booking) {
   }
 }
 
-async function cancelBooking({ bookingId, phone }) {
+async function cancelBooking({ bookingId, phone }, { gifts } = {}) {
   const booking = await getBooking(bookingId);
   await assertOwner(booking, phone);
 
@@ -483,6 +531,10 @@ async function cancelBooking({ bookingId, phone }) {
     '/v2/bookings/' + encodeURIComponent(bookingId) + '/cancel',
     { method: 'POST', body: { idempotency_key: crypto.randomUUID(), booking_version: version } },
   );
+  // Its gift certificate can be booked again. (A cancel in Square frees it too:
+  // a hold only counts while its booking stands.)
+  const gift = giftFromNote(booking.seller_note);
+  if (gift && gifts) { try { await release(gift.serial, { store: gifts(), bookingId: booking.id }); } catch { /* the hold lapses anyway */ } }
   return { id: out.id, status: out.status };
 }
 
@@ -502,6 +554,11 @@ async function rescheduleBooking({ bookingId, phone, service, services, startAt 
     if ([...wanted].sort().join(',') !== had) {
       throw Object.assign(new Error('This one is paid ahead, so the services can’t change online. Please call or text me at (848) 230-5995'), { status: 403 });
     }
+  }
+  // A gift certificate pays for one service; moving the visit is fine, dropping that service isn't.
+  const gift = giftFromNote(booking.seller_note);
+  if (gift && !wanted.includes(gift.serviceId)) {
+    throw Object.assign(new Error(`This visit uses your gift certificate for ${gift.serviceName}, so that has to stay in it. Please call or text me at (848) 230-5995 to change it`), { status: 403 });
   }
   const segments = await buildSegments(wanted);
   const oldStart = Date.parse(booking.start_at);
@@ -720,6 +777,11 @@ async function payLink({ bookingId, phone }) {
   // If Sandy has already checked them out in the chair, a second charge is the
   // worst thing this button could do. Say so instead of making a link.
   if (today && await paidAtShopToday(customer.id, booking.id)) return { paid: true, atShop: true };
+  // A service paid by gift certificate is left off the bill.
+  const gift = giftFromNote(booking.seller_note);
+  const toPay = (booking.appointment_segments || []).map(s => s.service_variation_id);
+  if (gift) { const i = toPay.indexOf(gift.serviceId); if (i >= 0) toPay.splice(i, 1); }
+  if (!toPay.length) return { covered: true, serial: gift.serial };
   const buyerEmail = (await getNotifyEmail(customer.id)) || customer.email_address || '';
   const { payment_link } = await square('/v2/online-checkout/payment-links', {
     method: 'POST',
@@ -729,9 +791,7 @@ async function payLink({ bookingId, phone }) {
       order: {
         location_id: locationId,
         reference_id: booking.id,
-        line_items: (booking.appointment_segments || []).map(s => ({
-          catalog_object_id: s.service_variation_id, quantity: '1',
-        })),
+        line_items: toPay.map(id => ({ catalog_object_id: id, quantity: '1' })),
       },
       checkout_options: {
         allow_tipping: true,
@@ -928,6 +988,8 @@ async function findBookings({ phone, name }) {
     if (!b.paid && b.started) {
       b.paidAtShop = await paidAtShopToday(b.raw.customer_id, b.id);
     }
+    const gift = giftFromNote(b.raw.seller_note);
+    if (gift) b.gift = { serial: gift.serial, serviceId: gift.serviceId, serviceName: gift.serviceName, price: gift.price };
     delete b.raw;
   }
   const who = mine[0];
@@ -981,7 +1043,7 @@ async function icsFor(bookingId) {
 
 /* ---------- entry point -------------------------------------------------- */
 
-export default async (request) => {
+export default async (request, context) => {
   if (!TOKEN) return json(500, { error: 'Booking is not configured yet' });
 
   try {
@@ -1019,7 +1081,7 @@ export default async (request) => {
       if (action === 'cancel') {
         const missing = need(['bookingId', 'phone']);
         if (missing) return json(400, { error: missing });
-        return json(200, { booking: await cancelBooking(body) });
+        return json(200, { booking: await cancelBooking(body, { gifts: () => giftStore(context) }) });
       }
 
       if (action === 'reschedule') {
@@ -1058,7 +1120,7 @@ export default async (request) => {
 
       const missing = need(['startAt', 'firstName', 'phone']);
       if (missing) return json(400, { error: missing });
-      return json(200, { booking: await createBooking(body) });
+      return json(200, { booking: await createBooking(body, { store: body.giftCert ? giftStore(context) : null }) });
     }
 
     return json(405, { error: 'Method not allowed' });
@@ -1069,6 +1131,9 @@ export default async (request) => {
     const status = (err.status === 400 || err.status === 403 || err.status === 409) ? err.status : 502;
     return json(status, {
       error: status === 502 ? 'Could not reach the booking calendar' : err.message,
+      // A gift certificate the page can act on: the service it is for, or "which one?"
+      ...(status === 400 && err.needs ? { needs: err.needs } : {}),
+      ...(status === 400 && err.choose ? { choose: err.choose } : {}),
     });
   }
 };

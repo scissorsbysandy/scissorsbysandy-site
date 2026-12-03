@@ -1015,7 +1015,7 @@ def build():
          "- Woman-owned: yes",
          "- Parking: free, directly outside the suite",
          "- First responders: $5 off their total, every visit",
-         "- Gift certificates: made out for any service, ordered by call or text, valid two years from purchase",
+         "- Gift certificates: made out for any service, bought online at /gift-certificates/ (emailed instantly) or by call or text, valid two years from purchase",
          "- Areas served: Old Bridge, Matawan, Marlboro, Manalapan, Monroe Township, East Brunswick, Sayreville, Aberdeen and Parlin",
          "", "## Hours", ""]
     L += [f"- {text(x)}" for x in hours.split('<br>') if text(x)]

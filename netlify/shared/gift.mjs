@@ -202,6 +202,8 @@ export async function settle(ref, { square, store, mail, now = () => new Date(),
         certKey: token(),
       };
       await store.setJSON(ref, r);
+      // So the number can be looked up when it is used to book (redeem.mjs).
+      await store.setJSON('serial/' + r.serial, { ref });
     }
     const links = certLinks(r);
     await mail({ kind: 'gift', gift: { ...r, certPng: links.png, certPdf: links.pdf } });
