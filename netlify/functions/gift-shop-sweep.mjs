@@ -26,7 +26,7 @@ export default async () => {
       locationId,
       serviceName,
     });
-    if (report.orders) console.log('shop gift sales:', JSON.stringify(report));
+    if (report.orders || report.byHand.length) console.log('shop gift sales:', JSON.stringify(report));
   } catch (err) {
     console.error('shop gift sweep failed:', err.message);
   }

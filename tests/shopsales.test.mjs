@@ -2,7 +2,7 @@
 // in Square with the number in the note; the website then knows the certificate.
 // Invented names, numbers and orders.
 process.env.SQUARE_ACCESS_TOKEN = 'test-token-not-real';
-import { readNote, recordOrder, sweepShopSales, GIFT_FOR } from '../netlify/shared/shopsales.mjs';
+import { readNote, recordOrder, sweepShopSales, logByHand, GIFT_FOR } from '../netlify/shared/shopsales.mjs';
 import { lookupCertificate, matchCertificate, giftNoteLine } from '../netlify/shared/redeem.mjs';
 
 let bad = 0;
@@ -99,6 +99,25 @@ let rep = await sweepShopSales({ square: sq, store, locationId: 'LOC', now, serv
 check('the sweep records gift certificate sales only', rep.orders === 1 && rep.recorded.join() === 'SBS-007' && !store.m.has('printed/SBS-008'), JSON.stringify(rep));
 rep = await sweepShopSales({ square: sq, store, locationId: 'LOC', now, serviceName });
 check('an order is read once', rep.orders === 0 && calls === 2);
+
+// ---- certificates logged by hand (sale rung up as the service) ----
+check('the sweep writes the hand-logged list once', store.m.has('printed/SBS-002') && rep.byHand.length === 0);
+store = memoryStore();
+let hand = await logByHand({ store, serviceName });
+let rec2 = await store.get('printed/SBS-002');
+check('SBS-002 is on record as a Majesty, by number, no name', hand.join() === 'SBS-002' && rec2.serviceId === MAJ && rec2.to === '' && rec2.loggedByHand === true, JSON.stringify(rec2));
+hand = await logByHand({ store, serviceName });
+check('logging by hand never writes twice', hand.length === 0);
+store = memoryStore();
+await store.setJSON('printed/SBS-002', { serial: 'SBS-002', serviceId: MAJ, to: 'From a real sale' });
+hand = await logByHand({ store, serviceName });
+check('a sale already on record is left alone', hand.length === 0 && (await store.get('printed/SBS-002')).to === 'From a real sale');
+hand = await logByHand({ store: memoryStore(), serviceName, list: [{ serial: 'SBS-999', soldAt: 'x' }] });
+check('a number Sandy never printed is skipped', hand.length === 0);
+const s2 = memoryStore(); await logByHand({ store: s2, serviceName });
+c = await lookupCertificate('SBS-002', { store: s2 });
+line = giftNoteLine({ cert: c, serviceId: MAJ, serviceName: 'The Majesty Hot Towel Shave', price: 75 });
+check('booking with SBS-002 shows it as recorded', c.recorded && c.serviceId === MAJ && !/check the number/.test(line), line);
 
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);

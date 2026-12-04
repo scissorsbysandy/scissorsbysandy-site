@@ -27,7 +27,7 @@ global.fetch = async (url, opts = {}) => {
     return ok({ booking: { id: 'NEW', status: 'ACCEPTED', start_at: body.booking.start_at } });
   if (method === 'GET' && u.pathname === '/v2/bookings/BK')
     return ok({ booking: { id: 'BK', version: 3, status: 'ACCEPTED', customer_id: 'CUST',
-      start_at: '2026-12-04T15:00:00Z', appointment_segments: [{ service_variation_id: 'SVC_A', duration_minutes: 40 }] } });
+      start_at: '2036-12-04T15:00:00Z', appointment_segments: [{ service_variation_id: 'SVC_A', duration_minutes: 40 }] } });
   if (method === 'GET' && u.pathname === '/v2/bookings/SOON')
     return ok({ booking: { id: 'SOON', version: 1, status: 'ACCEPTED', customer_id: 'CUST',
       start_at: new Date(Date.now() + 30 * 60000).toISOString(), appointment_segments: [{ service_variation_id: 'SVC_A', duration_minutes: 40 }] } });
@@ -45,7 +45,7 @@ const check = (l, c, d = '') => { if (!c) { bad++; console.log(`FAIL  ${l}`); if
 const made = (r) => r.calls.some(c => c.path === '/v2/bookings' && c.method === 'POST');
 const moved = (r) => r.calls.some(c => c.path === '/v2/bookings/BK' && c.method === 'PUT');
 
-const T = '2026-12-05T16:00:00.000Z';
+const T = '2036-12-05T16:00:00.000Z';
 const base = { services: ['SVC_A'], startAt: T, firstName: 'Pat', phone: '7325550142', email: 'pat@example.com' };
 
 // still free: booked
@@ -67,7 +67,7 @@ for (const email of ['', '   ', 'pat@', 'not an email']) {
 check('and the client is asked for their email', /enter your email/i.test(r.body.error || ''));
 
 // taken in the meantime: refused, nothing written
-open = ['2026-12-05T16:30:00Z'];
+open = ['2036-12-05T16:30:00Z'];
 r = await POST(base);
 check('a taken time is refused with 409', r.status === 409, JSON.stringify(r.body));
 check('the client is told it was just taken', /just taken/i.test(r.body.error || ''));
@@ -75,22 +75,22 @@ check('nothing is written to Square for a taken time', !made(r));
 
 // a time Square offers nothing for at all (closed, past)
 open = [];
-r = await POST({ ...base, startAt: '2026-12-02T16:00:00Z' });
+r = await POST({ ...base, startAt: '2036-12-02T16:00:00Z' });
 check('a time with no opening is refused', r.status === 409 && !made(r));
 
 // moving: a new time that is free
-open = ['2026-12-06T18:00:00Z'];
-r = await POST({ action: 'reschedule', bookingId: 'BK', phone: '7325550142', services: ['SVC_A'], startAt: '2026-12-06T18:00:00Z' });
+open = ['2036-12-06T18:00:00Z'];
+r = await POST({ action: 'reschedule', bookingId: 'BK', phone: '7325550142', services: ['SVC_A'], startAt: '2036-12-06T18:00:00Z' });
 check('a move to a free time goes through', r.status === 200 && moved(r), JSON.stringify(r.body));
 
 // moving: a new time that is taken by someone else
 open = [];
-r = await POST({ action: 'reschedule', bookingId: 'BK', phone: '7325550142', services: ['SVC_A'], startAt: '2026-12-06T18:00:00Z' });
+r = await POST({ action: 'reschedule', bookingId: 'BK', phone: '7325550142', services: ['SVC_A'], startAt: '2036-12-06T18:00:00Z' });
 check('a move to a taken time is refused with 409', r.status === 409 && !moved(r), JSON.stringify(r.body));
 
 // moving 30 minutes later: only the client's own visit is in the way
 open = [];
-r = await POST({ action: 'reschedule', bookingId: 'BK', phone: '7325550142', services: ['SVC_A'], startAt: '2026-12-04T15:30:00Z' });
+r = await POST({ action: 'reschedule', bookingId: 'BK', phone: '7325550142', services: ['SVC_A'], startAt: '2036-12-04T15:30:00Z' });
 check('a move overlapping only its own old time is allowed', r.status === 200 && moved(r), JSON.stringify(r.body));
 
 // a garbage time is a 400, not a booking
@@ -101,8 +101,8 @@ check('a malformed time is refused', r.status === 400 && !made(r));
 r = await POST({ action: 'cancel', bookingId: 'SOON', phone: '7325550142' });
 check('a cancel inside the last hour is refused', r.status === 403 && /call or text me/i.test(r.body.error || ''), JSON.stringify(r.body));
 check('and nothing is cancelled in Square', !r.calls.some(c => c.path.startsWith('/v2/bookings/SOON/cancel')));
-open = ['2026-12-06T18:00:00Z'];
-r = await POST({ action: 'reschedule', bookingId: 'SOON', phone: '7325550142', services: ['SVC_A'], startAt: '2026-12-06T18:00:00Z' });
+open = ['2036-12-06T18:00:00Z'];
+r = await POST({ action: 'reschedule', bookingId: 'SOON', phone: '7325550142', services: ['SVC_A'], startAt: '2036-12-06T18:00:00Z' });
 check('a move inside the last hour is refused', r.status === 403 && !r.calls.some(c => c.method === 'PUT'), JSON.stringify(r.body));
 
 console.log(bad ? `\n${bad} check(s) failed` : '\nall slot checks pass');
