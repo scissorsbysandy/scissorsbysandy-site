@@ -2,7 +2,7 @@ process.env.SQUARE_ACCESS_TOKEN = 'test-token-not-real';
 
 const BOOKING = {
   id: 'BK_REAL', version: 7, status: 'ACCEPTED',
-  customer_id: 'CUST_PAT', start_at: '2026-12-04T15:00:00Z',
+  customer_id: 'CUST_PAT', start_at: '2036-12-04T15:00:00Z',
 };
 const CUSTOMERS = { CUST_PAT: { id:'CUST_PAT', phone_number:'+17325550142' } };
 
@@ -70,19 +70,19 @@ check('and no cancel call is made', !r.calls.some(c => c.path.endsWith('/cancel'
 
 // --- reschedule ---
 r = await post({ action:'reschedule', bookingId:'BK_REAL', phone:'7325550142',
-                 service:'SVC', startAt:'2026-12-05T16:00:00Z' });
+                 service:'SVC', startAt:'2036-12-05T16:00:00Z' });
 const put = r.calls.find(c => c.method === 'PUT' && c.path === '/v2/bookings/BK_REAL');
 const createdSecond = r.calls.some(c => c.method === 'POST' && c.path === '/v2/bookings');
 check('reschedule moves the existing booking', r.status === 200 && !!put);
 check('reschedule does NOT create a second booking', !createdSecond);
 check('reschedule sends the new time',
-      put?.body?.booking?.start_at === '2026-12-05T16:00:00Z');
+      put?.body?.booking?.start_at === '2036-12-05T16:00:00Z');
 check('reschedule sends the booking version for concurrency',
       put?.body?.booking?.version === 7);
 
 // --- reschedule, wrong owner ---
 r = await post({ action:'reschedule', bookingId:'BK_REAL', phone:'9085550000',
-                 service:'SVC', startAt:'2026-12-05T16:00:00Z' });
+                 service:'SVC', startAt:'2036-12-05T16:00:00Z' });
 check('a stranger cannot move it', r.status === 403);
 check('and nothing is written', !r.calls.some(c => c.method === 'PUT'));
 

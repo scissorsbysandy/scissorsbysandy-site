@@ -50,7 +50,7 @@ global.fetch = async (url, opts = {}) => {
   if (u.endsWith('/cancel')) return ok({ booking: { id: 'BK1', status: 'CANCELLED_BY_SELLER', version: body.booking_version + 1 } });
   if (/\/v2\/bookings\/[^/]+$/.test(u)) {
     if (method === 'PUT') { bookingVersion += 1; return ok({ booking: { id: 'BK1', version: bookingVersion, seller_note: body.booking.seller_note } }); }
-    return ok({ booking: { id: 'BK1', version: bookingVersion, status: 'ACCEPTED', customer_id: 'C_OLD', start_at: '2026-12-05T15:00:00Z', seller_note: 'Booked on scissorsbysandy.com', appointment_segments: [{ service_variation_id: 'SVC', duration_minutes: 45 }] } });
+    return ok({ booking: { id: 'BK1', version: bookingVersion, status: 'ACCEPTED', customer_id: 'C_OLD', start_at: '2036-12-05T15:00:00Z', seller_note: 'Booked on scissorsbysandy.com', appointment_segments: [{ service_variation_id: 'SVC', duration_minutes: 45 }] } });
   }
   if (u.includes('/v2/orders/search')) return ok({ orders: [] });
   if (u.endsWith('/v2/bookings') && method === 'POST') return ok({ booking: { id: 'BK_NEW', status: 'ACCEPTED', start_at: body.booking.start_at } });
@@ -64,7 +64,7 @@ const post = (b) => handler(new Request('https://x/api/square', { method: 'POST'
 
 // 1. New client with an email
 calls = []; notify = {};
-let res = await post({ service: 'SVC', startAt: '2026-12-05T15:00:00Z', firstName: 'Pat', lastName: 'New', phone: '7325550100', email: 'pat@example.com' });
+let res = await post({ service: 'SVC', startAt: '2036-12-05T15:00:00Z', firstName: 'Pat', lastName: 'New', phone: '7325550100', email: 'pat@example.com' });
 check('new client books fine', res.status === 200, await res.clone().text());
 const created = calls.find(c => c.u.endsWith('/v2/customers') && c.method === 'POST');
 check('new client record has no email in Square’s own field', created && !('email_address' in created.body), JSON.stringify(created?.body));
@@ -73,12 +73,12 @@ check('written under the qualified key', calls.some(c => c.method === 'POST' && 
 
 // 2. Returning client: email filled in once, never overwritten
 calls = []; notify = {};
-res = await post({ service: 'SVC', startAt: '2026-12-05T15:00:00Z', firstName: 'Robin', lastName: 'Example', phone: '7325550199', email: 'robin@example.com' });
+res = await post({ service: 'SVC', startAt: '2036-12-05T15:00:00Z', firstName: 'Robin', lastName: 'Example', phone: '7325550199', email: 'robin@example.com' });
 check('returning client books fine', res.status === 200);
 check('returning client gets the email in the private field', notify.C_OLD === 'robin@example.com');
 check('nothing is written to Square’s email field', !calls.some(c => c.method === 'PUT' && /\/v2\/customers\//.test(c.u) && 'email_address' in (c.body || {})));
 notify = { C_OLD: 'kept@example.com' };
-await post({ service: 'SVC', startAt: '2026-12-05T15:00:00Z', firstName: 'Robin', lastName: 'Example', phone: '7325550199', email: 'other@example.com' });
+await post({ service: 'SVC', startAt: '2036-12-05T15:00:00Z', firstName: 'Robin', lastName: 'Example', phone: '7325550199', email: 'other@example.com' });
 check('an email already on file is not overwritten', notify.C_OLD === 'kept@example.com', notify.C_OLD);
 
 // 3. Cancel on the website is stamped first
@@ -95,7 +95,7 @@ check('the cancel uses the stamped version', calls[cancelIdx]?.body.booking_vers
 res = await handler(new Request('https://x/api/square?action=ics&id=BK1'));
 const ics = await res.text();
 check('calendar file is served as text/calendar', res.status === 200 && (res.headers.get('content-type') || '').startsWith('text/calendar'));
-check('it has the right start and end', ics.includes('DTSTART:20261205T150000Z') && ics.includes('DTEND:20261205T154500Z'), ics);
+check('it has the right start and end', ics.includes('DTSTART:20361205T150000Z') && ics.includes('DTEND:20361205T154500Z'), ics);
 check('it names the service and the shop', ics.includes('The Executive') && !ics.includes('Regular') && ics.includes('Old Bridge'));
 check('it carries no client name', !/Robin|Example/.test(ics));
 

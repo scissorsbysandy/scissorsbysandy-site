@@ -109,12 +109,40 @@ export async function recordOrder(order, { square, store, serviceName }) {
 }
 
 /**
+ * Certificates sold at the shop that the sweep cannot see, because the sale was
+ * rung up as the service itself instead of the "Gift Certificate" item.
+ * Tracked by number only, no names.
+ */
+export const LOGGED_BY_HAND = [
+  // Rung up as the Majesty service, $75 card, Dec 3 2026.
+  { serial: 'SBS-002', orderId: 'Xl7iPwX9hm79mbSnJVjrw8SEbkJZY', soldAt: '2026-12-03T15:04:43.730Z', price: 7500 },
+];
+
+/** Write down the certificates above if they are not on record yet. -> [...serials written] */
+export async function logByHand({ store, serviceName, list = LOGGED_BY_HAND }) {
+  const written = [];
+  for (const s of list) {
+    if (!isPrinted(s.serial)) continue;
+    if (await store.get('printed/' + s.serial, { type: 'json' })) continue;
+    const serviceId = PRINTED(Number(s.serial.slice(4))).serviceId || s.serviceId || null;
+    const rec = {
+      serial: s.serial, serviceId, serviceName: serviceId ? await serviceName(serviceId) : '', to: '',
+      orderId: s.orderId || null, soldAt: s.soldAt, price: s.price ?? null, loggedByHand: true,
+    };
+    const res = await store.setJSON('printed/' + s.serial, rec, { onlyIfNew: true });
+    if (!res || res.modified !== false) written.push(s.serial);
+  }
+  return written;
+}
+
+/**
  * Every few minutes: shop sales of the last three days not yet read.
- * -> { orders, recorded: [...serials], unnumbered }
+ * -> { orders, recorded: [...serials], unnumbered, byHand: [...serials] }
  */
 export async function sweepShopSales({ square, store, locationId, now = () => new Date(), serviceName }) {
   const since = new Date(now().getTime() - 3 * 86400000).toISOString();
-  const report = { orders: 0, recorded: [], unnumbered: 0 };
+  const report = { orders: 0, recorded: [], unnumbered: 0, byHand: [] };
+  try { report.byHand = await logByHand({ store, serviceName }); } catch (err) { console.error('logging by hand failed:', err.message); }
   let cursor;
   for (let page = 0; page < 5; page++) {
     const res = await square('/v2/orders/search', {
