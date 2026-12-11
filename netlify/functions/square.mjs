@@ -28,7 +28,7 @@ const HOST = process.env.SQUARE_ENV === 'sandbox'
 
 import { getStore } from '@netlify/blobs';
 import { catalogService } from '../shared/gift.mjs';
-import { matchCertificate, reserve, attach, release, giftNoteLine, giftFromNote } from '../shared/redeem.mjs';
+import { matchCertificate, reserve, attach, release, giftNoteLine, giftFromNote, valueCovers } from '../shared/redeem.mjs';
 
 const TOKEN = process.env.SQUARE_ACCESS_TOKEN;
 
@@ -389,11 +389,19 @@ export function giftStore(context) {
 export async function bookingLive(bookingId) {
   try {
     const b = await getBooking(bookingId);
-    return !(String(b.status).startsWith('CANCELLED') || b.status === 'DECLINED');
+    // A no-show didn't use the certificate either.
+    return !(String(b.status).startsWith('CANCELLED') || b.status === 'DECLINED' || b.status === 'NO_SHOW');
   } catch (err) {
     if (err.status === 400) return false;                     // Square has no such booking
     return true;                                              // can't tell: keep the hold
   }
+}
+
+/** The visit's price in dollars, from Square's catalog. */
+async function visitTotal(serviceIds) {
+  let total = 0;
+  for (const id of serviceIds) total += Number((await catalogService(square, id))?.price?.amount || 0) / 100;
+  return total;
 }
 
 async function createBooking(p, { store } = {}) {
@@ -411,12 +419,20 @@ async function createBooking(p, { store } = {}) {
   let gift = null;
   if (p.giftCert) {
     if (!store) throw Object.assign(new Error('Gift certificates are not available just now'), { status: 400 });
-    const { cert, serviceId } = await matchCertificate(p.giftCert, serviceIds, { store, chosen: p.giftService, idem, bookingLive });
-    const svc = await catalogService(square, serviceId);
-    gift = { cert, serviceId, serviceName: svc.name, price: svc.price.amount / 100 };
+    const { cert, serviceId, value } = await matchCertificate(p.giftCert, serviceIds, { store, chosen: p.giftService, idem, bookingLive });
+    if (value) {
+      // A dollar certificate: this visit uses what it can of what's left
+      // (`value` here); the client pays the rest of the visit.
+      const share = valueCovers(value, await visitTotal(serviceIds));
+      gift = { cert, serviceId: null, serviceName: '', value: share, price: share };
+    } else {
+      const svc = await catalogService(square, serviceId);
+      gift = { cert, serviceId, serviceName: svc.name, price: svc.price.amount / 100 };
+    }
   }
   const customerId = await findOrCreateCustomer(p);
-  if (gift) await reserve(gift.cert.serial, { store, serviceId: gift.serviceId, idem, bookingLive });
+  if (gift) await reserve(gift.cert.serial, { store, serviceId: gift.serviceId, idem, bookingLive,
+    ...(gift.cert.value ? { amount: gift.price, value: gift.cert.value } : {}) });
 
   let booking;
   try {
@@ -446,10 +462,10 @@ async function createBooking(p, { store } = {}) {
     if (gift) await release(gift.cert.serial, { store, idem }).catch(() => {});
     throw err;
   }
-  if (gift) await attach(gift.cert.serial, booking.id, { store, serviceId: gift.serviceId, idem });
+  if (gift) await attach(gift.cert.serial, booking.id, { store, serviceId: gift.serviceId, idem, ...(gift.cert.value ? { amount: gift.price } : {}) });
   return {
     id: booking.id, status: booking.status, startAt: booking.start_at,
-    ...(gift ? { gift: { serial: gift.cert.serial, serviceId: gift.serviceId, serviceName: gift.serviceName, price: gift.price } } : {}),
+    ...(gift ? { gift: { serial: gift.cert.serial, serviceId: gift.serviceId, serviceName: gift.serviceName, price: gift.price, ...(gift.value ? { value: gift.value } : {}) } } : {}),
   };
 }
 
@@ -557,7 +573,14 @@ async function rescheduleBooking({ bookingId, phone, service, services, startAt 
   }
   // A gift certificate pays for one service; moving the visit is fine, dropping that service isn't.
   const gift = giftFromNote(booking.seller_note);
-  if (gift && !wanted.includes(gift.serviceId)) {
+  // A dollar certificate took its share for these services, so they stay as booked.
+  if (gift?.value) {
+    const had = (booking.appointment_segments || []).map(s => s.service_variation_id).sort().join(',');
+    if ([...wanted].sort().join(',') !== had) {
+      throw Object.assign(new Error('This visit uses your gift certificate, so the services can’t change online. Please call or text me at (848) 230-5995'), { status: 403 });
+    }
+  }
+  if (gift && gift.serviceId && !wanted.includes(gift.serviceId)) {
     throw Object.assign(new Error(`This visit uses your gift certificate for ${gift.serviceName}, so that has to stay in it. Please call or text me at (848) 230-5995 to change it`), { status: 403 });
   }
   const segments = await buildSegments(wanted);
@@ -780,8 +803,15 @@ async function payLink({ bookingId, phone }) {
   // A service paid by gift certificate is left off the bill.
   const gift = giftFromNote(booking.seller_note);
   const toPay = (booking.appointment_segments || []).map(s => s.service_variation_id);
-  if (gift) { const i = toPay.indexOf(gift.serviceId); if (i >= 0) toPay.splice(i, 1); }
+  if (gift && !gift.value) { const i = toPay.indexOf(gift.serviceId); if (i >= 0) toPay.splice(i, 1); }
   if (!toPay.length) return { covered: true, serial: gift.serial };
+  // A dollar-value certificate comes off the bill as a discount.
+  let off = 0;
+  if (gift?.value) {
+    const total = await visitTotal(toPay);
+    off = valueCovers(gift.value, total);
+    if (off >= total) return { covered: true, serial: gift.serial };
+  }
   const buyerEmail = (await getNotifyEmail(customer.id)) || customer.email_address || '';
   const { payment_link } = await square('/v2/online-checkout/payment-links', {
     method: 'POST',
@@ -792,6 +822,8 @@ async function payLink({ bookingId, phone }) {
         location_id: locationId,
         reference_id: booking.id,
         line_items: toPay.map(id => ({ catalog_object_id: id, quantity: '1' })),
+        ...(off ? { discounts: [{ uid: 'gift', name: 'Gift certificate ' + gift.serial, type: 'FIXED_AMOUNT', scope: 'ORDER',
+          amount_money: { amount: Math.round(off * 100), currency: 'USD' } }] } : {}),
       },
       checkout_options: {
         allow_tipping: true,
@@ -990,6 +1022,10 @@ async function findBookings({ phone, name }) {
     }
     const gift = giftFromNote(b.raw.seller_note);
     if (gift) b.gift = { serial: gift.serial, serviceId: gift.serviceId, serviceName: gift.serviceName, price: gift.price };
+    if (gift?.value) {
+      try { b.gift.price = valueCovers(gift.value, await visitTotal((b.raw.appointment_segments || []).map(x => x.service_variation_id))); } catch { /* the page works it out */ }
+      b.gift.value = gift.value;
+    }
     delete b.raw;
   }
   const who = mine[0];

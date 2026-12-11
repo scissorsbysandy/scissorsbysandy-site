@@ -40,7 +40,8 @@ async function session({saved=[], viewport}={}) {
     const body=JSON.parse(req.postData()||'{}'); seen.push(body);
     if(body.action==='paylink') return J(200,{covered:true,serial:'SBS-W001'});
     return J(200,{booking:{id:'BK_NEW',status:'ACCEPTED',
-      ...(body.giftCert?{gift:{serial:body.giftCert,serviceId:body.giftService,serviceName:'The Executive',price:60}}:{})}});
+      ...(body.giftCert==='SBS-022'?{gift:{serial:'SBS-022',serviceId:null,serviceName:'',value:60,price:60}}
+        :body.giftCert?{gift:{serial:body.giftCert,serviceId:body.giftService,serviceName:'The Executive',price:60}}:{})}});
   });
   await page.route('**/api/gift', async route=>{
     const body=JSON.parse(route.request().postData()||'{}'); gifts.push(body);
@@ -49,6 +50,7 @@ async function session({saved=[], viewport}={}) {
     if(['SBSW001','SBSW1','W1'].includes(s)) return body.services.includes(EXEC)
       ? J(200,{serial:'SBS-W001',serviceId:EXEC,serviceName:'The Executive',price:60,printed:false})
       : J(400,{error:'That certificate is for The Executive. Add it to your visit to use the certificate',needs:EXEC,serial:'SBS-W001'});
+    if(['SBS022','SBS22','22'].includes(s)) return J(200,{serial:'SBS-022',serviceId:null,serviceName:'',value:100,balance:100,price:60,printed:true});
     if(s==='SBS030') return body.chosen
       ? J(200,{serial:'SBS-030',serviceId:body.chosen,serviceName:'X',price:0,printed:true})
       : J(400,{error:'Which service is the certificate for?',choose:body.services,serial:'SBS-030'});
@@ -166,7 +168,40 @@ async function toDetails(page, ids=['executive']){
   await ctx.close();
 }
 
-/* ---- 7. phone layout ---- */
+/* ---- 7. a printed certificate with $100 written in ---- */
+{
+  const {page,seen,errs,ctx}=await session();
+  await toDetails(page);
+  await page.locator('#payGift').check();
+  await page.fill('#gc','22'); await page.click('#gcBtn'); await page.waitForTimeout(400);
+  const msg=await page.locator('#gcMsg').innerText();
+  check('a $100 certificate takes $60 off and keeps $40 for next time', /SBS-022 takes \$60 off\. \$40 stays on it for next time\./.test(msg) && !/Which service/.test(await page.locator('#gcChoose').innerText()), msg);
+  const sum=await page.locator('#sum').innerText();
+  check('on a $60 visit it pays $60 and nothing is due', /Gift Certificate SBS-022\s*−\$60/i.test(sum.replace(/&minus;/g,'−')) && /Due at Your Visit\s*\$0/i.test(sum), sum);
+  if (process.env.SBS_SHOTS) { await page.locator('#sum').scrollIntoViewIfNeeded(); await page.screenshot({path: process.env.SBS_SHOTS + '/gift-value-sum.png'}); }
+  await page.click('#confirmBtn'); await page.waitForTimeout(500);
+  const book=seen.find(s=>!s.action);
+  check('the booking carries it with no service', book?.giftCert==='SBS-022' && !book.giftService, JSON.stringify(book));
+  const note=await page.locator('#confNote').innerText();
+  check('the confirmation says $60 off and nothing to pay', /SBS-022 takes \$60 off, so there.s nothing to pay/.test(note), note);
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('sbs_bookings')));
+  check('the saved visit remembers its $60 share', saved.find(b=>b.id==='BK_NEW')?.gift?.price===60, JSON.stringify(saved));
+  check('no page errors', errs.length===0, errs.join(' | '));
+  await ctx.close();
+}
+{
+  const SOON=new Date(NOW+3*24*H).toISOString();
+  const CARD={id:'BK2',svcIds:['executive','earwax'],svcNames:['The Executive','Ear Waxing'],price:120,min:60,startISO:SOON,
+              gift:{serial:'SBS-022',serviceId:null,serviceName:'',value:100,price:100}};
+  const {page,errs,ctx}=await session({saved:[CARD]});
+  const txt=await page.locator('#upcoming').innerText();
+  check('a visit over $100 shows the $100 off', /Gift certificate SBS-022 takes \$100 off/.test(txt), txt);
+  check('...and still offers Pay Ahead for the rest', await page.locator('#upcoming .up-pay').count()>0);
+  check('no page errors', errs.length===0, errs.join(' | '));
+  await ctx.close();
+}
+
+/* ---- 8. phone layout ---- */
 {
   const {page,ctx}=await session({viewport:{width:390,height:844}});
   await toDetails(page);

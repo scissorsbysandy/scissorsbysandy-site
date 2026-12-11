@@ -120,6 +120,8 @@ export const LOGGED_BY_HAND = [
   // SBS-003 is a pre-printed Majesty; SBS-023 was written out for The Gentleman.
   { serial: 'SBS-003', orderId: null, soldAt: '2026-12-11T12:00:00.000Z', price: null },
   { serial: 'SBS-023', serviceId: 'GJZNO47N4FAIDXOYDBFGN46I', orderId: null, soldAt: '2026-12-11T12:00:00.000Z', price: null },
+  // Same day: SBS-022 has "$100.00" written in, not a service: a $100 balance, used over one or more visits.
+  { serial: 'SBS-022', value: 100, orderId: null, soldAt: '2026-12-11T12:00:00.000Z', price: null },
 ];
 
 /** Write down the certificates above if they are not on record yet. -> [...serials written] */
@@ -132,6 +134,7 @@ export async function logByHand({ store, serviceName, list = LOGGED_BY_HAND }) {
     const rec = {
       serial: s.serial, serviceId, serviceName: serviceId ? await serviceName(serviceId) : '', to: '',
       orderId: s.orderId || null, soldAt: s.soldAt, price: s.price ?? null, loggedByHand: true,
+      ...(s.value && !serviceId ? { value: s.value } : {}),
     };
     const res = await store.setJSON('printed/' + s.serial, rec, { onlyIfNew: true });
     if (!res || res.modified !== false) written.push(s.serial);

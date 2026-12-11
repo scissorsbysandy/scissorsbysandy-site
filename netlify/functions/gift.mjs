@@ -7,6 +7,7 @@
  *        -> { paid, service, to, firstName }   the page asks this when the buyer comes back
  *   POST /api/gift {action:'check', serial, services, chosen}
  *        -> { serial, serviceId, serviceName, price, printed }   booking: can this certificate pay?
+ *           A dollar certificate: { serial, serviceId: null, value (face), balance (left), price: what it pays of these services, printed }
  *           A 400 says why not, with `needs` (the service it is for) or `choose`
  *           (the client says which service, for a printed one with it written in).
  *
@@ -20,7 +21,7 @@ import { getStore } from '@netlify/blobs';
 import { square, setup, bookingLive } from './square.mjs';
 import { mailer } from './waitlist.mjs';
 import { createGift, settle, isRef, catalogService } from '../shared/gift.mjs';
-import { matchCertificate } from '../shared/redeem.mjs';
+import { matchCertificate, valueCovers } from '../shared/redeem.mjs';
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status,
@@ -67,7 +68,12 @@ export default async (request, context) => {
       const services = (Array.isArray(body.services) ? body.services : []).map(String).filter((x) => /^[A-Z0-9]{8,40}$/.test(x));
       if (!services.length) return json(400, { error: 'Choose your services first' });
       try {
-        const { cert, serviceId } = await matchCertificate(body.serial, services, { store, chosen: body.chosen, bookingLive });
+        const { cert, serviceId, value } = await matchCertificate(body.serial, services, { store, chosen: body.chosen, bookingLive });
+        if (value) {
+          let total = 0;
+          for (const id of services) total += (await catalogService(square, id)).price.amount / 100;
+          return json(200, { serial: cert.serial, serviceId: null, serviceName: '', value: cert.value, balance: value, price: valueCovers(value, total), printed: cert.kind === 'printed' });
+        }
         const svc = await catalogService(square, serviceId);
         return json(200, { serial: cert.serial, serviceId, serviceName: svc.name, price: svc.price.amount / 100, printed: cert.kind === 'printed' });
       } catch (err) {
