@@ -116,6 +116,10 @@ export async function recordOrder(order, { square, store, serviceName }) {
 export const LOGGED_BY_HAND = [
   // Rung up as the Majesty service, $75 card, Dec 3 2026.
   { serial: 'SBS-002', orderId: 'Xl7iPwX9hm79mbSnJVjrw8SEbkJZY', soldAt: '2026-12-03T15:04:43.730Z', price: 7500 },
+  // Sold at the shop, not rung up in Square; reported Dec 11 2026 (certificates dated 12-26).
+  // SBS-003 is a pre-printed Majesty; SBS-023 was written out for The Gentleman.
+  { serial: 'SBS-003', orderId: null, soldAt: '2026-12-11T12:00:00.000Z', price: null },
+  { serial: 'SBS-023', serviceId: 'GJZNO47N4FAIDXOYDBFGN46I', orderId: null, soldAt: '2026-12-11T12:00:00.000Z', price: null },
 ];
 
 /** Write down the certificates above if they are not on record yet. -> [...serials written] */
