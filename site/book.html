@@ -952,7 +952,7 @@ function sumHTML(){
     (GIFT && !rescheduleId
       ? '<div class="sum-row"><span>Total</span><span>$'+totalPrice()+'</span></div>'+
         '<div class="sum-row sum-gift"><span>Gift Certificate '+GIFT.serial+'</span><span>'+
-          GIFT.serviceName+' &minus;$'+GIFT.price+'</span></div>'+
+          (GIFT.value?'':GIFT.serviceName+' ')+'&minus;$'+GIFT.price+'</span></div>'+
         '<div class="sum-row sum-total"><span>Due at Your Visit</span><span>$'+dueNow()+'</span></div>'
       : '<div class="sum-row sum-total"><span>Total</span><span>$'+totalPrice()+'</span></div>');
 }
@@ -962,6 +962,8 @@ function sumHTML(){
 const GIFT_API='/api/gift';
 let GIFT=null;            // {serial, serviceId, serviceName, price, printed} once applied
 function dueNow(){return Math.max(0, totalPrice()-(GIFT?GIFT.price:0))}
+/* "covers The Executive", or for a dollar-amount certificate "takes $100 off" */
+function gW(g){return g.value?'takes $'+g.price+' off':'covers '+g.serviceName}
 function payWay(){const r=document.querySelector('input[name="payWay"]:checked');return r?r.value:'visit'}
 function payWayChanged(){
   const gift=payWay()==='gift';
@@ -984,9 +986,9 @@ async function applyGift(chosen){
     const data=await r.json().catch(function(){return{}});
     if(r.ok&&data.serial){
       GIFT={serial:data.serial,serviceId:data.serviceId,serviceName:svcName(data.serviceId)||data.serviceName,
-            price:svcPrice(data.serviceId)||data.price,printed:!!data.printed};
+            price:data.value?Math.min(data.balance,totalPrice()):svcPrice(data.serviceId)||data.price,value:data.balance,printed:!!data.printed};
       el('gc').value=data.serial;
-      giftMsg('\u2713 Certificate '+data.serial+' covers '+GIFT.serviceName+', so it shows $0 below. Nothing to bring in.'+
+      giftMsg('\u2713 Certificate '+data.serial+' '+gW(GIFT)+(GIFT.value?'.'+(GIFT.value>GIFT.price?' $'+(GIFT.value-GIFT.price)+' stays on it for next time.':''):', so it shows $0 below.')+' Nothing to bring in.'+
         (dueNow()?' The rest is paid at your visit.':''),'ok');
     } else if(data.choose&&data.choose.length){
       const opts=picked.filter(function(x,i,a){return data.choose.indexOf(x.var)>=0&&a.indexOf(x)===i});
@@ -1060,7 +1062,7 @@ function todayCard(b){
   } else if(b.paidAtShop){
     body='<div class="up-paid">&#10003; You&rsquo;re all checked out. Thank you!</div>';
   } else {
-    body=(b.gift?'<div class="up-paid">&#10003; Gift certificate '+b.gift.serial+' covers '+b.gift.serviceName+'</div>':'')+
+    body=(b.gift?'<div class="up-paid">&#10003; Gift certificate '+b.gift.serial+' '+gW(b.gift)+'</div>':'')+
       (due?'<div class="up-amt">$'+due+' <span>plus a tip, if you&rsquo;d like</span></div>':'')+
       '<button class="btn btn-gold" type="button" onclick="payToday(\''+b.id+'\',this)">Pay for Today&rsquo;s Visit</button>'+
       '<div class="up-fine">Secure checkout by Square: Apple&nbsp;Pay, Google&nbsp;Pay or card.</div>'+
@@ -1111,7 +1113,7 @@ function renderUpcoming(){
           (b.card?'':'<button class="up-pay" onclick="openCard(\''+b.id+'\')">Save a Card</button>')+'</div>'+
           '<div class="up-optnote">Both optional. You can always pay at your visit.</div>';
       }
-      const paidTag = (b.gift ? '<div class="up-paid">&#10003; Gift certificate '+b.gift.serial+' covers '+b.gift.serviceName+'</div>' : '')+
+      const paidTag = (b.gift ? '<div class="up-paid">&#10003; Gift certificate '+b.gift.serial+' '+gW(b.gift)+'</div>' : '')+
         (b.paid ? '<div class="up-paid">&#10003; Paid ahead</div>' : '')+
         (b.card ? '<div class="up-paid">&#10003; '+b.card+' saved for checkout</div>' : '');
       // Records saved before visits could hold several services kept one name.
@@ -1392,7 +1394,7 @@ async function findMine(){
             price:known?svcs.reduce((n,s)=>n+s.price,0):0, min:b.minutes||0, startISO:b.startAt, paid:!!b.paid,
             paidAtShop:!!b.paidAtShop, gift:b.gift?{serial:b.gift.serial,serviceId:b.gift.serviceId,
               serviceName:(svcByVar(b.gift.serviceId)||{}).name||b.gift.serviceName,
-              price:(svcByVar(b.gift.serviceId)||{}).price||b.gift.price}:null};
+              price:(svcByVar(b.gift.serviceId)||{}).price||b.gift.price,value:b.gift.value}:null};
   });
   if(!found.length){
     msg.innerHTML=(PAY_MODE
@@ -1506,7 +1508,8 @@ async function confirmIt(){
             min:totalMin(), startISO:startISO(), paid:!!(before&&before.paid), card:(before&&before.card)||'',
             gift:booked.gift?{serial:booked.gift.serial,serviceId:booked.gift.serviceId,
               serviceName:svcName(booked.gift.serviceId)||booked.gift.serviceName,
-              price:svcPrice(booked.gift.serviceId)||booked.gift.price}:((before&&before.gift)||null)});
+              price:svcPrice(booked.gift.serviceId)||booked.gift.price,value:booked.gift.value}:((before&&before.gift)||null)});
+  const gv=all[all.length-1].gift; if(gv&&gv.value) gv.price=Math.min(gv.value,totalPrice());
   const moved=!!rescheduleId;
   el('sum2').innerHTML=sumHTML();   // while the old time is still known, for the "Was" line
   putBookings(all); rescheduleId=null; movingFrom=null; lastBooked=booked.id; BOOK_KEY=null;
@@ -1514,7 +1517,7 @@ async function confirmIt(){
   const g=all[all.length-1].gift, due=Math.max(0,totalPrice()-(g?g.price:0));
   el('confNote').textContent=(moved?'An updated confirmation is on its way':'A confirmation is on its way')+
     ', and I\u2019ll send a reminder the day before.'+
-    (g?' Your gift certificate '+g.serial+' covers '+g.serviceName+(due?', and the rest is paid at your visit.':', so there\u2019s nothing to pay and nothing to bring.'):'');
+    (g?' Your gift certificate '+g.serial+' '+gW(g)+(due?', and the rest is paid at your visit.':', so there\u2019s nothing to pay and nothing to bring.'):'');
   el('payNow').classList.toggle('hidden', !!(before&&before.paid) || (!!g && !due));
   el('confLine').textContent=listNames(visitNames())+' with Sandy on '+
     day.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})+' at '+fmt(slot)+'.';
@@ -1552,7 +1555,8 @@ function go(n){
   if(n===1) renderUpcoming();
   if(n===3){
     // A certificate checked for other services is checked again.
-    if(GIFT && pickedVars().indexOf(GIFT.serviceId)<0){ GIFT=null; giftMsg('Your services changed, so please tap Apply again.','err') }
+    if(GIFT&&GIFT.value) GIFT.price=Math.min(GIFT.value,totalPrice());
+    else if(GIFT && pickedVars().indexOf(GIFT.serviceId)<0){ GIFT=null; giftMsg('Your services changed, so please tap Apply again.','err') }
     el('payOpts').classList.toggle('hidden', !!rescheduleId);
     el('sum').innerHTML=sumHTML(); loadMe();
     el('s3head').textContent=rescheduleId?'Confirm Your New Time':'Your Details';

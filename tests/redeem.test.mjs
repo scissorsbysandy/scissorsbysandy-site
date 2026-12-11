@@ -3,7 +3,7 @@
 // and the certificate can't be booked twice. Invented names and numbers.
 process.env.SQUARE_ACCESS_TOKEN = 'test-token-not-real';
 import {
-  normalizeSerial, lookupCertificate, matchCertificate, reserve, attach, release, giftNoteLine, giftFromNote,
+  normalizeSerial, lookupCertificate, matchCertificate, reserve, attach, release, giftNoteLine, giftFromNote, valueCovers,
 } from '../netlify/shared/redeem.mjs';
 
 let bad = 0;
@@ -127,6 +127,44 @@ check('nonsense is not a number', normalizeSerial('') === '' && normalizeSerial(
   check('no certificate, no gift', giftFromNote('Booked on scissorsbysandy.com') === null);
 }
 
+// ---- a printed certificate with a dollar amount written in: a balance ----
+{
+  const store = memoryStore();
+  await store.setJSON('printed/SBS-022', { serial: 'SBS-022', serviceId: null, to: '', value: 100, loggedByHand: true });
+  const c = await lookupCertificate('SBS-022', { store });
+  check('a dollar certificate is recorded with its value and balance', c.status === 'valid' && c.recorded && c.value === 100 && c.balance === 100 && c.serviceId === null, JSON.stringify(c));
+  const m = await matchCertificate('SBS-022', [SIG, EAR], { store });
+  check('...needs no service picked', m.value === 100 && m.serviceId === null);
+  const line = giftNoteLine({ cert: c, serviceId: null, serviceName: '', price: 50 });
+  check('...and tells Sandy what this visit takes off', line === "GIFT CERTIFICATE SBS-022: $50 off this visit. From a $100 certificate; take it off the total and charge only the rest. [gift value 50]", line);
+  const back = giftFromNote('Booked on scissorsbysandy.com\n' + line);
+  check('...which reads back as this visit’s share', back && back.serial === 'SBS-022' && back.value === 50 && back.serviceId === null, JSON.stringify(back));
+  check('it pays at most the visit', valueCovers(100, 70) === 70 && valueCovers(100, 120) === 100);
+
+  // $50 today, $50 next time
+  const live = new Set(['BKA', 'BKB']);
+  const bookingLive = async (id) => live.has(id);
+  await reserve('SBS-022', { store, idem: 'A', bookingLive, amount: 50, value: 100 });
+  await attach('SBS-022', 'BKA', { store, idem: 'A', amount: 50 });
+  let left = await lookupCertificate('SBS-022', { store, bookingLive });
+  check('after a $50 visit, $50 is left', left.status === 'valid' && left.balance === 50, JSON.stringify(left));
+  check('...but its own visit still sees the whole $100', (await lookupCertificate('SBS-022', { store, bookingLive, bookingId: 'BKA' })).balance === 100);
+  const tooMuch = await throwsWith(() => reserve('SBS-022', { store, idem: 'X', bookingLive, amount: 60, value: 100 }));
+  check('a second visit can’t take more than is left', tooMuch && /used up/.test(tooMuch.message));
+  await reserve('SBS-022', { store, idem: 'B', bookingLive, amount: 50, value: 100 });
+  await attach('SBS-022', 'BKB', { store, idem: 'B', amount: 50 });
+  left = await lookupCertificate('SBS-022', { store, bookingLive });
+  check('after the second $50 it is used up', left.status === 'spent' && left.balance === 0, JSON.stringify(left));
+  const e = await throwsWith(() => matchCertificate('SBS-022', [SIG], { store, bookingLive }));
+  check('...and says so plainly', e && e.status === 400 && /used up/.test(e.message));
+  live.delete('BKA');
+  check('a cancelled visit gives its $50 back', (await lookupCertificate('SBS-022', { store, bookingLive })).balance === 50);
+  check('release frees only its own visit’s share', (await release('SBS-022', { store, bookingId: 'BKB' })) === true
+    && !(await store.get('redeemed/SBS-022')).uses.BKB && !!(await store.get('redeemed/SBS-022')).uses.BKA);
+  const plain = await lookupCertificate('SBS-030', { store });
+  check('other written-in certificates still ask which service', !plain.value && plain.serviceId === null);
+}
+
 // ---- through the booking and gift functions, against a pretend Square ----
 {
   const store = memoryStore();
@@ -208,6 +246,37 @@ check('nonsense is not a number', normalizeSerial('') === '' && normalizeSerial(
   const r9 = await call({ action: 'paylink', bookingId: solo.id, phone: who.phone });
   check('a visit fully covered has nothing to pay', r9.status === 200 && r9.body.covered === true && links.length === 1, JSON.stringify(r9));
 
+  // A $100 certificate over two visits: $60 today, the other $40 next time.
+  await store.setJSON('printed/SBS-022', { serial: 'SBS-022', serviceId: null, to: '', value: 100, loggedByHand: true });
+  const v1 = await call({ ...who, services: [EXEC], startAt: future, idempotencyKey: 'IDEM-V1', giftCert: 'SBS-022' });
+  check('a $60 visit takes $60 of the $100', v1.status === 200 && v1.body.booking?.gift?.value === 60 && v1.body.booking.gift.price === 60, JSON.stringify(v1));
+  const vb1 = created[created.length - 1];
+  check('...and Sandy’s note says $60 off', /GIFT CERTIFICATE SBS-022: \$60 off this visit\. From a \$100 certificate/.test(vb1?.seller_note || ''), vb1?.seller_note);
+  const later = new Date(Date.parse(future) + 7 * 86400000).toISOString();
+  const v2 = await call({ ...who, services: [SIG, EAR], startAt: later, idempotencyKey: 'IDEM-V2', giftCert: 'SBS-022' });
+  check('the next $70 visit takes the $40 left', v2.status === 200 && v2.body.booking?.gift?.value === 40, JSON.stringify(v2));
+  const vb2 = created[created.length - 1];
+  const n0 = links.length;
+  const v3 = await call({ action: 'paylink', bookingId: vb2.id, phone: who.phone });
+  const pl = links[n0];
+  check('paying ahead bills that visit less $40', v3.status === 200 && pl && pl.order.line_items.length === 2
+    && pl.order.discounts?.[0]?.amount_money?.amount === 4000 && pl.order.discounts[0].scope === 'ORDER', JSON.stringify(pl?.order));
+  const v4 = await call({ action: 'paylink', bookingId: vb1.id, phone: who.phone });
+  check('...and the $60 visit has nothing to pay', v4.status === 200 && v4.body.covered === true && links.length === n0 + 1, JSON.stringify(v4));
+  const v5 = await call({ ...who, services: [EAR], startAt: new Date(Date.parse(later) + 7 * 86400000).toISOString(), idempotencyKey: 'IDEM-V3', giftCert: 'SBS-022' });
+  check('a third visit is told it is used up', v5.status === 400 && /used up/.test(v5.body.error), JSON.stringify(v5));
+  const v6 = await call({ action: 'reschedule', bookingId: vb2.id, phone: who.phone, services: [SIG], startAt: later });
+  check('its services can’t change online', v6.status === 403 && /gift certificate/.test(v6.body.error), JSON.stringify(v6));
+  const v7 = await call({ action: 'reschedule', bookingId: vb2.id, phone: who.phone, services: [SIG, EAR], startAt: new Date(Date.parse(later) + 3600000).toISOString() });
+  check('...but it can move to another time', v7.status === 200, JSON.stringify(v7));
+  const v8 = await call({ action: 'find', phone: who.phone, name: 'Pat Example' });
+  const fg = (v8.body.bookings || []).find((x) => x.id === vb2.id)?.gift;
+  check('finding it shows what the certificate pays', fg && fg.value === 40 && fg.price === 40, JSON.stringify(fg));
+  await call({ action: 'cancel', bookingId: vb1.id, phone: who.phone });
+  const c7 = (await lookupCertificate('SBS-022', { store, bookingLive: async (id) => bookings[id]?.status === 'ACCEPTED' }));
+  check('cancelling the $60 visit puts $60 back', c7.balance === 60, JSON.stringify(c7));
+  await call({ action: 'cancel', bookingId: vb2.id, phone: who.phone });
+
   // The page's check
   const { default: gift } = await import('../netlify/functions/gift.mjs');
   const g = async (b) => { const r = await gift(new Request('https://deploy-preview-1--x.netlify.app/api/gift', { method: 'POST', body: JSON.stringify(b) }), { deploy: { context: 'deploy-preview' } }); return { status: r.status, body: await r.json() }; };
@@ -220,6 +289,8 @@ check('nonsense is not a number', normalizeSerial('') === '' && normalizeSerial(
   check('...then gets it', c3.status === 200 && c3.body.printed === true && c3.body.price === 20, JSON.stringify(c3));
   const c4 = await g({ action: 'check', serial: 'SBS-W001', services: [EXEC] });
   check('a certificate already booked is reported', c4.status === 400 && /already booked/.test(c4.body.error), JSON.stringify(c4));
+  const c6 = await g({ action: 'check', serial: 'SBS-022', services: [SIG, EAR] });
+  check('the page is told a $100 certificate pays $70 of a $70 visit', c6.status === 200 && c6.body.value === 100 && c6.body.balance === 100 && c6.body.price === 70 && c6.body.serviceId === null, JSON.stringify(c6));
   const c5 = await g({ action: 'check', serial: 'SBS-W005', services: [] });
   check('no services, no check', c5.status === 400);
 }

@@ -17,12 +17,19 @@
  *                 against her own records. SBS-001 is The
  *                 Executive, SBS-002 to SBS-021 The Majesty, and SBS-022 to
  *                 SBS-046 have the service written in by hand, so the client
- *                 says which of their services it is for.
+ *                 says which of their services it is for. One of those with a
+ *                 dollar amount written in instead (on record with `value`,
+ *                 see shopsales.mjs) is a balance: each visit uses what it
+ *                 can of what is left ($50 today, $50 next time), and the
+ *                 client pays the rest of a visit that costs more.
  *   SBS-TEST-001  preview purchases only (they live in the preview store).
  *
  * Records, in the same store as the purchases:
  *   serial/SBS-W001   -> { ref }   written when the certificate is numbered
  *   redeemed/SBS-W001 -> { bookingId, idem, serviceId, at }   the hold
+ *   redeemed/SBS-022  -> { uses: { <bookingId | pending:idem>: { amount, at } } }
+ *                        a dollar certificate: what each visit takes from it. A
+ *                        visit that is cancelled (or a no-show) gives its share back.
  */
 import { isRef } from './gift.mjs';
 
@@ -46,6 +53,29 @@ export function normalizeSerial(raw) {
   m = t.match(/^(?:SBS)?(\d{1,3})$/);
   if (m && Number(m[1]) > 0) return 'SBS-' + pad(m[1]);
   return '';
+}
+
+/**
+ * Dollar certificates used at the chair without an online booking, so the
+ * website can't see them: { 'SBS-022': [{ amount: 50, at: '2026-12-20' }] }.
+ * Numbers only, no names.
+ */
+export const SHOP_USES = {};
+
+/** What is left on a dollar certificate, leaving out the asker's own visit. */
+async function balanceOf(serial, value, { store, bookingId = '', idem = '', bookingLive, now }) {
+  let left = Number(value) - (SHOP_USES[serial] || []).reduce((a, u) => a + Number(u.amount || 0), 0);
+  const uses = (await store.get('redeemed/' + serial, { type: 'json' }))?.uses || {};
+  for (const [key, u] of Object.entries(uses)) {
+    if (await useCounts(key, u, { bookingId, idem, bookingLive, now })) left -= Number(u.amount || 0);
+  }
+  return Math.max(0, Math.round(left * 100) / 100);
+}
+async function useCounts(key, u, { bookingId = '', idem = '', bookingLive, now }) {
+  if (bookingId && key === bookingId) return false;
+  if (idem && key === 'pending:' + idem) return false;
+  if (key.startsWith('pending:')) return now().getTime() - Date.parse(u.at || 0) < PENDING_MS;
+  return bookingLive ? !!(await bookingLive(key)) : true;
 }
 
 const shopToday = (now) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now);
@@ -120,7 +150,11 @@ export async function lookupCertificate(raw, { store, bookingId = '', idem = '',
   // Sold at the shop and rung up as a Gift Certificate in Square (shopsales.mjs):
   // the service and the sale are on record, so Sandy has nothing to check.
   const sold = await store.get('printed/' + serial, { type: 'json' });
-  if (sold?.serviceId) {
+  if (!p.serviceId && Number(sold?.value) > 0) {
+    const balance = await balanceOf(serial, sold.value, { store, bookingId, idem, bookingLive, now });
+    return { ...base, recorded: true, serviceId: null, serviceName: '', value: Number(sold.value), balance,
+      status: balance > 0 ? 'valid' : 'spent' };
+  } else if (sold?.serviceId) {
     Object.assign(base, { recorded: true, serviceId: p.serviceId || sold.serviceId,
       serviceName: p.serviceId ? base.serviceName : (sold.serviceName || ''), ...(sold.to ? { to: sold.to } : {}) });
   }
@@ -132,6 +166,7 @@ export const MSG = {
   unknown: "I can't find that certificate number. Please check it, or call or text me at (848) 230-5995",
   used: 'That certificate is already booked for another visit. Please call or text me at (848) 230-5995',
   expired: 'That certificate has expired. Please call or text me at (848) 230-5995 and I’ll sort it out',
+  spent: 'That certificate has been used up, or what’s left is booked for another visit. Please call or text me at (848) 230-5995',
 };
 
 /**
@@ -145,6 +180,7 @@ export async function matchCertificate(raw, services, opts = {}) {
   const cert = await lookupCertificate(raw, opts);
   if (cert.status !== 'valid') throw bad(MSG[cert.status] || MSG.unknown, { cert });
   const ids = (services || []).map(String);
+  if (cert.value) return { cert, serviceId: null, value: cert.balance };
   if (cert.serviceId) {
     if (!ids.includes(cert.serviceId)) {
       throw bad(`That certificate is for ${cert.serviceName}. Add it to your visit to use the certificate`, { needs: cert.serviceId, cert });
@@ -157,8 +193,22 @@ export async function matchCertificate(raw, services, opts = {}) {
 }
 
 /** Hold the certificate for a booking about to be made. Fails if another booking holds it. */
-export async function reserve(serial, { store, serviceId, idem = '', bookingLive, now = () => new Date() }) {
+export async function reserve(serial, { store, serviceId, idem = '', bookingLive, now = () => new Date(), amount, value }) {
   const key = 'redeemed/' + serial;
+  if (amount) {
+    // A dollar certificate: take this visit's share, if that much is still left.
+    for (let i = 0; i < 5; i++) {
+      const cur = await store.getWithMetadata(key, { type: 'json' });
+      const left = await balanceOf(serial, value, { store, idem, bookingLive, now });
+      if (left + 0.001 < amount) throw bad(MSG.spent);
+      const uses = { ...(cur?.data?.uses || {}), ['pending:' + idem]: { amount, at: now().toISOString() } };
+      const res = cur
+        ? await store.setJSON(key, { uses }, { onlyIfMatch: cur.etag })
+        : await store.setJSON(key, { uses }, { onlyIfNew: true });
+      if (!res || res.modified !== false) return;
+    }
+    throw bad(MSG.spent);
+  }
   const hold = { bookingId: PENDING, idem, serviceId, at: now().toISOString() };
   for (let i = 0; i < 5; i++) {
     const cur = await store.getWithMetadata(key, { type: 'json' });
@@ -171,13 +221,18 @@ export async function reserve(serial, { store, serviceId, idem = '', bookingLive
   throw bad(MSG.used);
 }
 /** Square has made the booking: the hold is now that booking's. */
-export async function attach(serial, bookingId, { store, serviceId, idem = '', now = () => new Date() }) {
+export async function attach(serial, bookingId, { store, serviceId, idem = '', now = () => new Date(), amount }) {
+  if (amount) return moveUse(serial, { store, from: 'pending:' + idem, to: bookingId, use: { amount, at: now().toISOString() } });
   await store.setJSON('redeemed/' + serial, { bookingId, idem, serviceId, at: now().toISOString() });
 }
 /** Free it again, but only if this booking (or this booking request) is the one holding it. */
 export async function release(serial, { store, bookingId = '', idem = '' }) {
   const cur = await store.get('redeemed/' + serial, { type: 'json' });
   if (!cur) return false;
+  if (cur.uses) {
+    const k = bookingId && cur.uses[bookingId] ? bookingId : idem && cur.uses['pending:' + idem] ? 'pending:' + idem : '';
+    return k ? moveUse(serial, { store, from: k }) : false;
+  }
   if ((bookingId && cur.bookingId === bookingId) || (idem && cur.idem === idem && cur.bookingId === PENDING)) {
     await store.delete('redeemed/' + serial);
     return true;
@@ -185,16 +240,41 @@ export async function release(serial, { store, bookingId = '', idem = '' }) {
   return false;
 }
 
+/** Change one visit's share of a dollar certificate (rename or drop it), safely against other writers. */
+async function moveUse(serial, { store, from, to = '', use }) {
+  const key = 'redeemed/' + serial;
+  for (let i = 0; i < 5; i++) {
+    const cur = await store.getWithMetadata(key, { type: 'json' });
+    const uses = { ...(cur?.data?.uses || {}) };
+    delete uses[from];
+    if (to) uses[to] = use;
+    const res = cur ? await store.setJSON(key, { uses }, { onlyIfMatch: cur.etag }) : await store.setJSON(key, { uses }, { onlyIfNew: true });
+    if (!res || res.modified !== false) return true;
+  }
+  throw new Error('could not update certificate ' + serial);
+}
+
 /* The line in Sandy's booking note. The emails, the checkout and the page read it back. */
 export const GIFT_MARK = 'GIFT CERTIFICATE';
+const usd = (n) => '$' + (Math.round(Number(n) * 100) / 100).toFixed(2).replace(/\.00$/, '');
+/** What a dollar-value certificate pays of a visit costing `total`. */
+export const valueCovers = (value, total) => Math.max(0, Math.min(Number(value) || 0, Number(total) || 0));
 export function giftNoteLine({ cert, serviceId, serviceName, price }) {
-  const amount = '$' + (Math.round(Number(price) * 100) / 100).toFixed(2).replace(/\.00$/, '');
+  // A dollar certificate: `price` is this visit's share of it.
+  if (cert.value) return `${GIFT_MARK} ${cert.serial}: ${usd(price)} off this visit. From a ${usd(cert.value)} certificate; take it off the total and charge only the rest. [gift value ${price}]`;
+  const amount = usd(price);
   return `${GIFT_MARK} ${cert.serial}: covers ${serviceName} (${amount}). Don't charge for it.` +
     (cert.kind === 'printed' && !cert.recorded ? ' Printed certificate: check the number against your records.' : '') +
     ` [gift ${serviceId}]`;
 }
-/** { serial, serviceName, price, serviceId, printed } from a booking's note, or null. */
+/**
+ * { serial, serviceName, price, serviceId, printed } from a booking's note, or null.
+ * A dollar-value certificate: { serial, value, price: value, serviceId: null, serviceName: '' };
+ * what it actually pays is valueCovers(value, the visit's total).
+ */
 export function giftFromNote(note) {
+  const v = String(note || '').match(/GIFT CERTIFICATE (SBS-[A-Z0-9-]+): \$[\d,.]+ off this visit\.[^[]*\[gift value ([\d.]+)\]/);
+  if (v) return { serial: v[1], value: Number(v[2]), price: Number(v[2]), serviceId: null, serviceName: '', printed: false };
   const m = String(note || '').match(/GIFT CERTIFICATE (SBS-[A-Z0-9-]+): covers (.+?) \(\$([\d,.]+)\)\. Don't charge for it\.( Printed certificate[^[]*)? \[gift ([A-Z0-9]+)\]/);
   return m ? { serial: m[1], serviceName: m[2], price: Number(m[3].replace(/,/g, '')), printed: !!m[4], serviceId: m[5] } : null;
 }
