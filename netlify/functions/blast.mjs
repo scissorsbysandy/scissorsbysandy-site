@@ -7,6 +7,11 @@
  *        Outside 9 AM to 8 PM shop time it hands out nothing.
  *        Add &format=list for just the array [{ phone, text }], so the iPhone
  *        shortcut can loop over it directly (4 steps instead of 7).
+ *        Add &confirm=1 when the shortcut confirms each text: then a text only counts
+ *        as sent once the phone says so, and a batch cut off by a dropped connection
+ *        is picked up again later instead of being lost (see ../shared/blast.mjs).
+ *   GET /api/blast?key=...&done=+1732...  -> { ok }   the phone: this text went out.
+ *   POST /api/blast?key=...  {resolve: {phone, went: true|false}}   a held text was checked.
  *   GET /api/blast?key=...&check=1    -> { total, sent, remaining, list: [{ name, last4 }] }
  *        Who is on the list and how far along it is. Sends nothing.
  *   POST /api/blast?key=...  {skips: {ids: [...], phones: [...]}}  -> { ok, skips }
@@ -23,7 +28,7 @@
  */
 import { getStore } from '@netlify/blobs';
 import { square, setup } from './square.mjs';
-import { BLAST, recipients, nextBatch, progress, sendingHours, lockedList } from '../shared/blast.mjs';
+import { BLAST, recipients, nextBatch, progress, sendingHours, lockedList, confirmSent, resolveUnsure, usPhone } from '../shared/blast.mjs';
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status,
@@ -104,8 +109,20 @@ export default async (request, context) => {
     ? json(status, (body.messages || []).map(m => ({ phone: m.phone, text: m.text })))
     : json(status, body);
 
+  const done = url.searchParams.get('done');
+  if (done && request.method === 'GET') {
+    const phone = usPhone(done);
+    if (!phone) return json(400, { error: 'Bad phone' });
+    return json(200, await confirmSent({ phone, store }));
+  }
+
   if (request.method === 'POST') {
     let body; try { body = await request.json(); } catch { return json(400, { error: 'Bad request' }); }
+    if (body?.resolve) {
+      const phone = usPhone(body.resolve.phone);
+      if (!phone) return json(400, { error: 'Bad phone' });
+      return json(200, await resolveUnsure({ phone, went: !!body.resolve.went, store }));
+    }
     if (body?.lock) {
       // Lock the list right now (otherwise it locks on the first batch handed out).
       const [customers, bookings, saved] = await Promise.all([allCustomers(), upcomingBookings(now), store.get('config/skips', { type: 'json' })]);
@@ -135,15 +152,15 @@ export default async (request, context) => {
       return json(200, { blast: BLAST.id, total: rows.length, withEmail: rows.filter(r => r.email).length, list: rows });
     }
     if (url.searchParams.get('check')) {
-      const p = await progress({ list, store });
+      const p = await progress({ list, store, now });
       return json(200, { blast: BLAST.id, ...p, list: list.map(r => ({ name: r.name, last4: r.phone.slice(-4) })) });
     }
     if (!live) return reply(200, { messages: [], remaining: list.length, note: 'Preview: nothing is handed out here.' });
     if (!open) return reply(200, { messages: [], remaining: 0, note: 'This blast has ended.' });
-    if (!sendingHours(now)) return reply(200, { messages: [], remaining: (await progress({ list, store })).remaining, note: 'Texts only go out from 9 AM to 8 PM.' });
+    if (!sendingHours(now)) return reply(200, { messages: [], remaining: (await progress({ list, store, now })).remaining, note: 'Texts only go out from 9 AM to 8 PM.' });
 
     const size = Math.min(50, Math.max(1, Number(url.searchParams.get('size')) || 40));
-    const batch = await nextBatch({ list, store, size, now });
+    const batch = await nextBatch({ list, store, size, now, confirm: url.searchParams.get('confirm') === '1' });
     console.log(`blast ${BLAST.id}: handed out ${batch.messages.length}, ${batch.remaining} left`);
     return reply(200, batch);
   } catch (err) {
