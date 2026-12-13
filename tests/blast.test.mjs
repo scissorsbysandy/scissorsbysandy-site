@@ -1,5 +1,5 @@
 // Text blast list and batching, against pretend Square data and a pretend store.
-import { recipients, nextBatch, progress, firstName, usPhone, sendingHours } from '../netlify/shared/blast.mjs';
+import { recipients, nextBatch, progress, firstName, usPhone, sendingHours, lockedList } from '../netlify/shared/blast.mjs';
 
 let bad = 0;
 const check = (l, c, d = '') => { if (!c) { bad++; console.log(`FAIL  ${l}`); if (d) console.log('        ' + String(d).slice(0, 300)); } else console.log(`PASS  ${l}`); };
@@ -9,6 +9,7 @@ function memoryStore() {
   return {
     m,
     async setJSON(k, v, o = {}) { if (o.onlyIfNew && m.has(k)) return { modified: false }; m.set(k, v); return { modified: true }; },
+    async get(k) { return m.has(k) ? m.get(k) : null; },
     async list({ prefix }) { return { blobs: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }; },
   };
 }
@@ -74,6 +75,21 @@ check('8:59 AM is too early', !sendingHours(Date.parse('2026-12-14T13:59:00Z')))
 check('9:00 AM is fine', sendingHours(Date.parse('2026-12-14T14:00:00Z')));
 check('7:59 PM is fine', sendingHours(Date.parse('2026-12-15T00:59:00Z')));
 check('8:00 PM is too late', !sendingHours(Date.parse('2026-12-15T01:00:00Z')));
+
+// The list locks: nobody joins later.
+{
+  const st = memoryStore();
+  const day1 = [{ phone: '+17325550201', name: 'A', text: 't' }, { phone: '+17325550202', name: 'B', text: 't' }];
+  const notLocked = await lockedList({ list: day1, store: st, blastId: 'L' });
+  check('before locking, the fresh list is used', notLocked.length === 2);
+  const l1 = await lockedList({ list: day1, store: st, blastId: 'L', lock: true });
+  check('locking keeps today\'s people', l1.length === 2);
+  // Next day: C's December appointment has passed and D is a new client; B has since booked.
+  const day2 = [{ phone: '+17325550201', name: 'A', text: 't' }, { phone: '+17325550203', name: 'C', text: 't' }, { phone: '+17325550204', name: 'D', text: 't' }];
+  const l2 = await lockedList({ list: day2, store: st, blastId: 'L', lock: true });
+  check('people who become eligible later are never added', l2.length === 1 && l2[0].name === 'A', JSON.stringify(l2));
+  check('someone who booked since drops off', !l2.some(r => r.name === 'B'));
+}
 
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);

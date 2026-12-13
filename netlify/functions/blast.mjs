@@ -23,7 +23,7 @@
  */
 import { getStore } from '@netlify/blobs';
 import { square, setup } from './square.mjs';
-import { BLAST, recipients, nextBatch, progress, sendingHours } from '../shared/blast.mjs';
+import { BLAST, recipients, nextBatch, progress, sendingHours, lockedList } from '../shared/blast.mjs';
 
 const json = (status, body) => new Response(JSON.stringify(body), {
   status,
@@ -106,6 +106,13 @@ export default async (request, context) => {
 
   if (request.method === 'POST') {
     let body; try { body = await request.json(); } catch { return json(400, { error: 'Bad request' }); }
+    if (body?.lock) {
+      // Lock the list right now (otherwise it locks on the first batch handed out).
+      const [customers, bookings, saved] = await Promise.all([allCustomers(), upcomingBookings(now), store.get('config/skips', { type: 'json' })]);
+      if (!saved) return json(409, { error: 'Skip list not set yet.' });
+      const list = await lockedList({ list: recipients({ customers, bookings, skips: saved }), store, lock: true });
+      return json(200, { ok: true, locked: list.length });
+    }
     const s = body?.skips || {};
     const skips = { ids: (s.ids || []).map(String).filter(x => /^[A-Za-z0-9_-]{6,64}$/.test(x)), phones: (s.phones || []).map(String).filter(x => /^\+1\d{10}$/.test(x)) };
     await store.setJSON('config/skips', skips);
@@ -117,7 +124,11 @@ export default async (request, context) => {
     const [customers, bookings, saved] = await Promise.all([allCustomers(), upcomingBookings(now), store.get('config/skips', { type: 'json' })]);
     // No skip list saved yet: hand out nothing rather than text people who should be left out.
     if (!saved) return reply(200, { messages: [], remaining: 0, note: 'Skip list not set yet.' });
-    const list = recipients({ customers, bookings, skips: saved });
+    const open = Date.now() < Date.parse(BLAST.sendUntil);
+    const fresh = recipients({ customers, bookings, skips: saved });
+    // Locked the first time a batch is handed out on the live site.
+    const handingOut = live && open && sendingHours(now) && !url.searchParams.get('check') && !url.searchParams.get('export');
+    const list = await lockedList({ list: fresh, store, lock: handingOut });
 
     if (url.searchParams.get('export')) {
       const rows = await withEmails(list, customers);
@@ -128,6 +139,7 @@ export default async (request, context) => {
       return json(200, { blast: BLAST.id, ...p, list: list.map(r => ({ name: r.name, last4: r.phone.slice(-4) })) });
     }
     if (!live) return reply(200, { messages: [], remaining: list.length, note: 'Preview: nothing is handed out here.' });
+    if (!open) return reply(200, { messages: [], remaining: 0, note: 'This blast has ended.' });
     if (!sendingHours(now)) return reply(200, { messages: [], remaining: (await progress({ list, store })).remaining, note: 'Texts only go out from 9 AM to 8 PM.' });
 
     const size = Math.min(50, Math.max(1, Number(url.searchParams.get('size')) || 40));
