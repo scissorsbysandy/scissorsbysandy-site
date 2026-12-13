@@ -12,7 +12,7 @@
 /** The blast being sent now. Only one at a time. Change the id for a new blast. */
 export const BLAST = {
   id: 'holiday-2026-12',
-  template: "Hi {name}, it's Sandy. The holidays are here, and December always gets busy in my chair with parties, family photos and time off work. If you'd like to look your best for the season, I'd book early so you get the day and time that suits you. Wishing you and your family a warm and happy holiday season!",
+  template: "Hi {name}, it's Sandy. The holidays are here, and December always gets busy in my chair with parties, family photos and time off work. If you'd like to look your best for the season, I'd book early so you get the day and time that suits you. Wishing you and your family a warm and happy holiday season! Reply STOP and I won't text again.",
   // Clients with an appointment from now through this moment are left out.
   bookedUntil: '2027-01-01T05:00:00Z',      // midnight Dec 31, shop time
   // Who is left out by hand (the owner's own record, records whose first name
