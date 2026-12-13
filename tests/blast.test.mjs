@@ -1,15 +1,20 @@
 // Text blast list and batching, against pretend Square data and a pretend store.
-import { recipients, nextBatch, progress, firstName, usPhone, sendingHours, lockedList } from '../netlify/shared/blast.mjs';
+import { recipients, nextBatch, progress, firstName, usPhone, sendingHours, lockedList, confirmSent, resolveUnsure, LEASE_MS } from '../netlify/shared/blast.mjs';
 
 let bad = 0;
 const check = (l, c, d = '') => { if (!c) { bad++; console.log(`FAIL  ${l}`); if (d) console.log('        ' + String(d).slice(0, 300)); } else console.log(`PASS  ${l}`); };
 
 function memoryStore() {
-  const m = new Map();
+  const m = new Map(); let n = 0;
   return {
     m,
-    async setJSON(k, v, o = {}) { if (o.onlyIfNew && m.has(k)) return { modified: false }; m.set(k, v); return { modified: true }; },
-    async get(k) { return m.has(k) ? m.get(k) : null; },
+    async get(k) { return m.has(k) ? m.get(k).v : null; },
+    async getWithMetadata(k) { return m.has(k) ? { data: JSON.parse(JSON.stringify(m.get(k).v)), etag: m.get(k).e } : null; },
+    async setJSON(k, v, o = {}) {
+      if (o.onlyIfNew && m.has(k)) return { modified: false };
+      if (o.onlyIfMatch && (!m.has(k) || m.get(k).e !== o.onlyIfMatch)) return { modified: false };
+      m.set(k, { v: JSON.parse(JSON.stringify(v)), e: 'e' + (++n) }); return { modified: true };
+    },
     async list({ prefix }) { return { blobs: [...m.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }; },
   };
 }
@@ -53,7 +58,8 @@ check('steady order by first name', JSON.stringify(names) === JSON.stringify([..
 check('firstName edge cases', firstName('  ') === null && firstName('McKay') === 'McKay' && firstName("o'neil") === "O'neil");
 check('usPhone', usPhone('(732) 555-0144') === '+17325550144' && usPhone('17325550144') === '+17325550144' && usPhone('555') === null);
 
-// Batches: nobody twice, even across runs.
+// Batches without confirming (first shortcut version): nobody twice.
+{
 const store = memoryStore();
 const big = Array.from({ length: 95 }, (_, i) => ({ id: 'x' + i, phone: '+1732555' + String(1000 + i), name: 'N' + i, text: 't' }));
 const b1 = await nextBatch({ list: big, store, blastId: 't', size: 40 });
@@ -61,14 +67,51 @@ const b2 = await nextBatch({ list: big, store, blastId: 't', size: 40 });
 const b3 = await nextBatch({ list: big, store, blastId: 't', size: 40 });
 const b4 = await nextBatch({ list: big, store, blastId: 't', size: 40 });
 const all = [...b1.messages, ...b2.messages, ...b3.messages].map(m => m.phone);
-check('three batches of 40/40/15 cover everyone', b1.messages.length === 40 && b2.messages.length === 40 && b3.messages.length === 15, [b1.messages.length, b2.messages.length, b3.messages.length]);
+check('three batches of 40/40/15 cover everyone', b1.messages.length === 40 && b2.messages.length === 40 && b3.messages.length === 15);
 check('no number handed out twice', new Set(all).size === all.length && all.length === 95);
 check('remaining counts down to zero', b1.remaining === 55 && b2.remaining === 15 && b3.remaining === 0, [b1.remaining, b2.remaining, b3.remaining]);
 check('a fourth run hands out nothing', b4.messages.length === 0);
 const p = await progress({ list: big, store, blastId: 't' });
 check('progress reports sent and remaining', p.total === 95 && p.sent === 95 && p.remaining === 0, JSON.stringify(p));
-// Keys are digits only.
-check('sent markers are stored without the plus sign', [...store.m.keys()].every(k => /^t\/sent\/\d+$/.test(k)));
+}
+
+// Marks from the first version (one blob per number) still count as sent.
+{
+const store = memoryStore();
+await store.setJSON('t/sent/17325551000', { at: 'x' });
+const list = [{ phone: '+17325551000', name: 'Old', text: 't' }, { phone: '+17325551001', name: 'New', text: 't' }];
+const b = await nextBatch({ list, store, blastId: 't', confirm: true });
+check('an old sent mark is respected', b.messages.length === 1 && b.messages[0].name === 'New', JSON.stringify(b));
+}
+
+// With confirming: a dropped connection loses nobody and texts nobody twice.
+{
+const store = memoryStore();
+const list = Array.from({ length: 10 }, (_, i) => ({ id: 'y' + i, phone: '+1732556' + String(1000 + i), name: 'P' + i, text: 't' }));
+const T0 = Date.parse('2026-12-13T17:30:00Z');
+const b1 = await nextBatch({ list, store, blastId: 'c', size: 6, now: T0, confirm: true });
+check('first batch hands out 6', b1.messages.length === 6);
+// The phone sends and confirms the first 3, then the connection drops while sending the 4th.
+for (const m of b1.messages.slice(0, 3)) await confirmSent({ phone: m.phone, store, blastId: 'c', now: T0 + 30000 });
+const mid = await nextBatch({ list, store, blastId: 'c', size: 6, now: T0 + 60000, confirm: true });
+check('while a batch is still out, its unconfirmed texts are not handed out again', mid.messages.every(m => !b1.messages.some(x => x.phone === m.phone)) && mid.messages.length === 4, JSON.stringify(mid.messages.map(m => m.name)));
+for (const m of mid.messages) await confirmSent({ phone: m.phone, store, blastId: 'c', now: T0 + 90000 });
+// An hour later, the next run.
+const later = await nextBatch({ list, store, blastId: 'c', size: 6, now: T0 + LEASE_MS + 60000, confirm: true });
+const names = later.messages.map(m => m.name);
+check('texts after the cut-off point go back in line (5th and 6th)', JSON.stringify(names) === JSON.stringify(['P4', 'P5']), JSON.stringify(names));
+const p = await progress({ list, store, blastId: 'c', now: T0 + LEASE_MS + 60000 });
+check('the one being sent when it dropped is held for a person to check, not resent', p.unsure.length === 1 && p.unsure[0].name === 'P3', JSON.stringify(p));
+for (const m of later.messages) await confirmSent({ phone: m.phone, store, blastId: 'c', now: T0 + LEASE_MS + 90000 });
+await resolveUnsure({ phone: '+17325561003', went: false, store, blastId: 'c' });
+const fin = await nextBatch({ list, store, blastId: 'c', size: 6, now: T0 + LEASE_MS + 120000, confirm: true });
+check('after a check says it did not go out, it is sent once more', fin.messages.length === 1 && fin.messages[0].name === 'P3', JSON.stringify(fin.messages));
+await confirmSent({ phone: fin.messages[0].phone, store, blastId: 'c' });
+const end = await progress({ list, store, blastId: 'c', now: T0 + LEASE_MS + 180000 });
+check('in the end everyone got exactly one', end.sent === 10 && end.remaining === 0 && end.unsure.length === 0 && end.outNow === 0, JSON.stringify(end));
+const none = await nextBatch({ list, store, blastId: 'c', size: 6, now: T0 + 2 * LEASE_MS, confirm: true });
+check('and nothing more is handed out', none.messages.length === 0);
+}
 
 // Sending hours, shop time (EST in December).
 check('8:59 AM is too early', !sendingHours(Date.parse('2026-12-14T13:59:00Z')));

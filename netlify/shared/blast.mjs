@@ -98,28 +98,113 @@ export function sendingHours(now = Date.now()) {
 }
 
 /**
- * Hand out the next batch. Each phone is claimed in the store before it is
- * handed out, so a number is given out once at most, even if the shortcut is
- * run twice at the same moment. If the phone fails partway through a batch,
- * the rest of that batch is skipped rather than sent twice.
+ * Who has been sent what, kept as one document so every change is all-or-nothing.
+ *   sent:   phone -> time the phone confirmed it went out (or, before confirming
+ *           existed, the time it was handed out)
+ *   claims: phone -> { b: batch id, i: place in that batch, at: time handed out }
+ * Marks written by the first version (one blob per number under sent/) still count as sent.
  */
-export async function nextBatch({ list, store, blastId = BLAST.id, size = 40, now = Date.now() }) {
-  const prefix = `${blastId}/sent/`;
-  const sent = new Set((await store.list({ prefix })).blobs.map(b => '+' + b.key.slice(prefix.length)));
-  const out = [];
-  for (const r of list) {
-    if (out.length >= size) break;
-    if (sent.has(r.phone)) continue;
-    const { modified } = await store.setJSON(prefix + r.phone.slice(1), { at: new Date(now).toISOString(), id: r.id }, { onlyIfNew: true });
-    if (modified) { out.push({ phone: r.phone, text: r.text, name: r.name }); sent.add(r.phone); }
+export const LEASE_MS = 30 * 60 * 1000;    // a handed-out text not confirmed in 30 minutes is looked at again
+
+async function readState(store, blastId) {
+  const key = `${blastId}/state`;
+  const got = await store.getWithMetadata(key, { type: 'json' });
+  const state = got?.data || { sent: {}, claims: {}, unsure: {} };
+  state.unsure = state.unsure || {};
+  const legacy = (await store.list({ prefix: `${blastId}/sent/` })).blobs.map(b => '+' + b.key.slice(`${blastId}/sent/`.length));
+  return { key, state, etag: got?.etag || null, legacy: new Set(legacy) };
+}
+
+/** Change the state with fn(state); retried if two runs write at the same moment. */
+export async function updateState(store, blastId, fn) {
+  for (let tries = 0; tries < 8; tries++) {
+    const { key, state, etag, legacy } = await readState(store, blastId);
+    const out = fn(state, legacy);
+    const res = await store.setJSON(key, state, etag ? { onlyIfMatch: etag } : { onlyIfNew: true });
+    if (res?.modified !== false) return out;
   }
-  const remaining = list.filter(r => !sent.has(r.phone)).length;
-  return { messages: out, remaining };
+  throw new Error('Busy, try again');
+}
+
+const isSent = (st, legacy, phone) => !!st.sent[phone] || legacy.has(phone);
+
+/**
+ * Sort out handed-out texts that were never confirmed and whose 30 minutes are up.
+ * The phone sends in order and confirms each text right after sending it, so in a
+ * batch cut off by a dropped connection, the first unconfirmed text may or may not
+ * have gone out: that one is held for a person to check, never sent twice. Every
+ * text after it was never sent, so it goes back in line.
+ */
+function settle(st, legacy, now) {
+  const byBatch = new Map();
+  for (const [phone, c] of Object.entries(st.claims)) {
+    if (isSent(st, legacy, phone)) { delete st.claims[phone]; continue; }
+    if (now - Date.parse(c.at) < LEASE_MS) continue;
+    if (!byBatch.has(c.b)) byBatch.set(c.b, []);
+    byBatch.get(c.b).push([phone, c]);
+  }
+  for (const [b, rows] of byBatch) {
+    const confirmed = Object.values(st.claimsDone?.[b] || {});
+    const lastDone = confirmed.length ? Math.max(...confirmed) : -1;
+    for (const [phone, c] of rows) {
+      if (c.i === lastDone + 1) st.unsure[phone] = c.at;     // may have gone out: a person checks
+      delete st.claims[phone];
+    }
+  }
+}
+
+/**
+ * The next batch. With confirm on, each text stays "handed out" until the phone
+ * confirms it; without it (the first version of the shortcut), it counts as sent
+ * the moment it is handed out.
+ */
+export async function nextBatch({ list, store, blastId = BLAST.id, size = 40, now = Date.now(), confirm = false }) {
+  return updateState(store, blastId, (st, legacy) => {
+    settle(st, legacy, now);
+    const batch = 'b' + now;
+    const out = [];
+    for (const r of list) {
+      if (out.length >= size) break;
+      if (isSent(st, legacy, r.phone) || st.claims[r.phone] || st.unsure[r.phone]) continue;
+      const at = new Date(now).toISOString();
+      if (confirm) st.claims[r.phone] = { b: batch, i: out.length, at };
+      else st.sent[r.phone] = at;
+      out.push({ phone: r.phone, text: r.text, name: r.name });
+    }
+    const remaining = list.filter(r => !isSent(st, legacy, r.phone) && !st.claims[r.phone] && !st.unsure[r.phone]).length;
+    return { messages: out, remaining };
+  });
+}
+
+/** The phone says a text went out. */
+export async function confirmSent({ phone, store, blastId = BLAST.id, now = Date.now() }) {
+  return updateState(store, blastId, (st) => {
+    const c = st.claims[phone];
+    st.sent[phone] = new Date(now).toISOString();
+    if (c) { st.claimsDone = st.claimsDone || {}; (st.claimsDone[c.b] = st.claimsDone[c.b] || {})[phone] = c.i; delete st.claims[phone]; }
+    delete st.unsure[phone];
+    return { ok: true };
+  });
+}
+
+/** A person checked a held text: it went out (sent) or it didn't (send it again). */
+export async function resolveUnsure({ phone, went, store, blastId = BLAST.id, now = Date.now() }) {
+  return updateState(store, blastId, (st) => {
+    if (went) st.sent[phone] = new Date(now).toISOString();
+    delete st.unsure[phone];
+    return { ok: true };
+  });
 }
 
 /** What has gone out so far, for checking on a blast without sending anything. */
-export async function progress({ list, store, blastId = BLAST.id }) {
-  const prefix = `${blastId}/sent/`;
-  const sent = new Set((await store.list({ prefix })).blobs.map(b => '+' + b.key.slice(prefix.length)));
-  return { total: list.length, sent: list.filter(r => sent.has(r.phone)).length, remaining: list.filter(r => !sent.has(r.phone)).length };
+export async function progress({ list, store, blastId = BLAST.id, now = Date.now() }) {
+  const { state: st, legacy } = await readState(store, blastId);
+  const sent = list.filter(r => isSent(st, legacy, r.phone));
+  const out = list.filter(r => !isSent(st, legacy, r.phone) && st.claims[r.phone]);
+  const unsure = list.filter(r => !isSent(st, legacy, r.phone) && st.unsure[r.phone]);
+  return {
+    total: list.length, sent: sent.length, outNow: out.length,
+    unsure: unsure.map(r => ({ name: r.name, last4: r.phone.slice(-4) })),
+    remaining: list.length - sent.length - out.length - unsure.length,
+  };
 }
