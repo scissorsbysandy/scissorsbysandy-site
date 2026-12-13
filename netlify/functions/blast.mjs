@@ -1,0 +1,137 @@
+/**
+ * Text blasts, sent by the shop iPhone from Sandy's own number.
+ *
+ *   GET /api/blast?key=...            -> { messages: [{ phone, text, name }], remaining }
+ *        The next batch (up to 40). Each number is marked as sent the moment it is
+ *        handed out, so running the shortcut again never repeats anyone.
+ *        Outside 9 AM to 8 PM shop time it hands out nothing.
+ *   GET /api/blast?key=...&check=1    -> { total, sent, remaining, list: [{ name, last4 }] }
+ *        Who is on the list and how far along it is. Sends nothing.
+ *   POST /api/blast?key=...  {skips: {ids: [...], phones: [...]}}  -> { ok, skips }
+ *        Sets who is left out by hand. Kept in the private store, never in this code.
+ *   GET .../api/blast?key=...&export=1 gives the same people with their email, for an email blast later. Emails are
+ *        kept in Square's private notify_email field (or the email field), so this
+ *        reads one record at a time and is slower. Sends nothing.
+ *
+ * Locked with a key that only the shop iPhone's shortcut holds. The code keeps a
+ * one-way fingerprint (SHA-256) of it, never the key itself. Who gets the blast is worked out fresh from Square on
+ * every call (see ../shared/blast.mjs), so a client who books in the meantime
+ * drops off the list on their own. On a preview the store is separate and no
+ * batch is handed out, so a preview can never text a client.
+ */
+import { getStore } from '@netlify/blobs';
+import { square, setup } from './square.mjs';
+import { BLAST, recipients, nextBatch, progress, sendingHours } from '../shared/blast.mjs';
+
+const json = (status, body) => new Response(JSON.stringify(body), {
+  status,
+  headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+});
+
+const KEY_SHA256 = '85e8f706953fea85df3395e9e4057491bda21c8ad31ddee7bfc03aa903e7466c';
+
+async function keyOk(given) {
+  if (!given) return false;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(given));
+  const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  let d = hex.length ^ KEY_SHA256.length;
+  for (let i = 0; i < Math.min(hex.length, KEY_SHA256.length); i++) d |= hex.charCodeAt(i) ^ KEY_SHA256.charCodeAt(i);
+  return d === 0;
+}
+
+async function allCustomers() {
+  const out = [];
+  let cursor;
+  do {
+    const q = new URLSearchParams({ limit: '100' });
+    if (cursor) q.set('cursor', cursor);
+    const r = await square(`/v2/customers?${q}`);
+    out.push(...(r.customers || []));
+    cursor = r.cursor;
+  } while (cursor);
+  return out;
+}
+
+/** A client's email: Square's own field, else the private notify_email field the booking emails use. */
+async function withEmails(list, customers) {
+  const byId = new Map(customers.map(c => [c.id, c]));
+  const { custom_attribute_definitions: defs = [] } = await square('/v2/customers/custom-attribute-definitions?limit=100');
+  const key = (defs.find(d => d.key === 'notify_email' || String(d.key).endsWith(':notify_email')) || {}).key;
+  const out = new Array(list.length);
+  let i = 0;
+  async function worker() {
+    while (i < list.length) {
+      const n = i++; const r = list[n];
+      let email = String(byId.get(r.id)?.email_address || '').trim();
+      if (!email && key) {
+        try {
+          const { custom_attribute } = await square(`/v2/customers/${encodeURIComponent(r.id)}/custom-attributes/${encodeURIComponent(key)}`);
+          email = String(custom_attribute?.value || '').trim();
+        } catch { /* no email on file */ }
+      }
+      out[n] = { name: r.name, phone: r.phone, email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email.toLowerCase() : '' };
+    }
+  }
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return out;
+}
+
+async function upcomingBookings(now) {
+  const { locationId } = await setup();
+  const out = [];
+  let cursor;
+  do {
+    const q = new URLSearchParams({ location_id: locationId, start_at_min: new Date(now).toISOString(), start_at_max: BLAST.bookedUntil, limit: '100' });
+    if (cursor) q.set('cursor', cursor);
+    const r = await square(`/v2/bookings?${q}`);
+    out.push(...(r.bookings || []));
+    cursor = r.cursor;
+  } while (cursor);
+  return out;
+}
+
+export default async (request, context) => {
+  const url = new URL(request.url);
+  if (!(await keyOk(url.searchParams.get('key') || ''))) return json(404, { error: 'Not found' });
+
+  const live = context?.deploy?.context === 'production';
+  const store = globalThis.__SBS_TEST_BLAST_STORE__ || getStore({ name: live ? 'blasts' : 'blasts-preview', consistency: 'strong' });
+  const now = Date.now();
+
+  if (request.method === 'POST') {
+    let body; try { body = await request.json(); } catch { return json(400, { error: 'Bad request' }); }
+    const s = body?.skips || {};
+    const skips = { ids: (s.ids || []).map(String).filter(x => /^[A-Za-z0-9_-]{6,64}$/.test(x)), phones: (s.phones || []).map(String).filter(x => /^\+1\d{10}$/.test(x)) };
+    await store.setJSON('config/skips', skips);
+    return json(200, { ok: true, skips: { ids: skips.ids.length, phones: skips.phones.length } });
+  }
+  if (request.method !== 'GET') return json(405, { error: 'Method not allowed' });
+
+  try {
+    const [customers, bookings, saved] = await Promise.all([allCustomers(), upcomingBookings(now), store.get('config/skips', { type: 'json' })]);
+    // No skip list saved yet: hand out nothing rather than text people who should be left out.
+    if (!saved) return json(200, { messages: [], remaining: 0, note: 'Skip list not set yet.' });
+    const list = recipients({ customers, bookings, skips: saved });
+
+    if (url.searchParams.get('export')) {
+      const rows = await withEmails(list, customers);
+      return json(200, { blast: BLAST.id, total: rows.length, withEmail: rows.filter(r => r.email).length, list: rows });
+    }
+    if (url.searchParams.get('check')) {
+      const p = await progress({ list, store });
+      return json(200, { blast: BLAST.id, ...p, list: list.map(r => ({ name: r.name, last4: r.phone.slice(-4) })) });
+    }
+    if (!live) return json(200, { messages: [], remaining: list.length, note: 'Preview: nothing is handed out here.' });
+    if (!sendingHours(now)) return json(200, { messages: [], remaining: (await progress({ list, store })).remaining, note: 'Texts only go out from 9 AM to 8 PM.' });
+
+    const size = Math.min(50, Math.max(1, Number(url.searchParams.get('size')) || 40));
+    const batch = await nextBatch({ list, store, size, now });
+    console.log(`blast ${BLAST.id}: handed out ${batch.messages.length}, ${batch.remaining} left`);
+    return json(200, batch);
+  } catch (err) {
+    console.error('blast failed:', err.message);
+    return json(502, { error: 'Could not build the list right now', messages: [] });
+  }
+};
+
+export const config = { path: '/api/blast' };
