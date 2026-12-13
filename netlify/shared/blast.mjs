@@ -15,6 +15,9 @@ export const BLAST = {
   template: "Hi {name}, it's Sandy. The holidays are here, and December always gets busy in my chair with parties, family photos and time off work. If you'd like to look your best for the season, I'd book early so you get the day and time that suits you. Wishing you and your family a warm and happy holiday season! Reply STOP and I won't text again.",
   // Clients with an appointment from now through this moment are left out.
   bookedUntil: '2027-01-01T05:00:00Z',      // midnight Dec 31, shop time
+  // After this moment the blast hands out nothing, ever. The daily runs on the
+  // phone then find nothing to send until a new blast (new id) is set up.
+  sendUntil: '2026-12-15T05:00:00Z',        // end of Dec 14, shop time
   // Who is left out by hand (the owner's own record, records whose first name
   // isn't the client's, clients already texted) is kept in the private blob
   // store, never in this public code: see skips in ../functions/blast.mjs.
@@ -67,6 +70,24 @@ export function recipients({ customers = [], bookings = [], blast = BLAST, skips
   return [...chosen.values()]
     .sort((a, b) => a.name.localeCompare(b.name) || a.phone.localeCompare(b.phone))
     .map(({ id, phone, name }) => ({ id, phone, name, text: blast.template.replace('{name}', name) }));
+}
+
+/**
+ * The list is locked the first time a batch goes out, so nobody can join this
+ * blast later: not a client whose appointment has since passed, not a client
+ * added to Square afterwards. Each run sends only to people on the locked list
+ * who are still eligible now (someone who books in the meantime still drops off).
+ */
+export async function lockedList({ list, store, blastId = BLAST.id, lock = false }) {
+  const key = `${blastId}/list`;
+  let locked = await store.get(key, { type: 'json' });
+  if (!locked && lock) {
+    await store.setJSON(key, list.map(r => r.phone), { onlyIfNew: true });
+    locked = await store.get(key, { type: 'json' });
+  }
+  if (!locked) return list;
+  const allowed = new Set(locked);
+  return list.filter(r => allowed.has(r.phone));
 }
 
 /** Texts only go out in the daytime, shop time: 9 AM to 8 PM. */
