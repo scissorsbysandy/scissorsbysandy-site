@@ -5,6 +5,8 @@
  *        The next batch (up to 40). Each number is marked as sent the moment it is
  *        handed out, so running the shortcut again never repeats anyone.
  *        Outside 9 AM to 8 PM shop time it hands out nothing.
+ *        Add &format=list for just the array [{ phone, text }], so the iPhone
+ *        shortcut can loop over it directly (4 steps instead of 7).
  *   GET /api/blast?key=...&check=1    -> { total, sent, remaining, list: [{ name, last4 }] }
  *        Who is on the list and how far along it is. Sends nothing.
  *   POST /api/blast?key=...  {skips: {ids: [...], phones: [...]}}  -> { ok, skips }
@@ -97,6 +99,10 @@ export default async (request, context) => {
   const live = context?.deploy?.context === 'production';
   const store = globalThis.__SBS_TEST_BLAST_STORE__ || getStore({ name: live ? 'blasts' : 'blasts-preview', consistency: 'strong' });
   const now = Date.now();
+  const asList = url.searchParams.get('format') === 'list';
+  const reply = (status, body) => asList && !url.searchParams.get('check') && !url.searchParams.get('export') && request.method === 'GET'
+    ? json(status, (body.messages || []).map(m => ({ phone: m.phone, text: m.text })))
+    : json(status, body);
 
   if (request.method === 'POST') {
     let body; try { body = await request.json(); } catch { return json(400, { error: 'Bad request' }); }
@@ -110,7 +116,7 @@ export default async (request, context) => {
   try {
     const [customers, bookings, saved] = await Promise.all([allCustomers(), upcomingBookings(now), store.get('config/skips', { type: 'json' })]);
     // No skip list saved yet: hand out nothing rather than text people who should be left out.
-    if (!saved) return json(200, { messages: [], remaining: 0, note: 'Skip list not set yet.' });
+    if (!saved) return reply(200, { messages: [], remaining: 0, note: 'Skip list not set yet.' });
     const list = recipients({ customers, bookings, skips: saved });
 
     if (url.searchParams.get('export')) {
@@ -121,16 +127,16 @@ export default async (request, context) => {
       const p = await progress({ list, store });
       return json(200, { blast: BLAST.id, ...p, list: list.map(r => ({ name: r.name, last4: r.phone.slice(-4) })) });
     }
-    if (!live) return json(200, { messages: [], remaining: list.length, note: 'Preview: nothing is handed out here.' });
-    if (!sendingHours(now)) return json(200, { messages: [], remaining: (await progress({ list, store })).remaining, note: 'Texts only go out from 9 AM to 8 PM.' });
+    if (!live) return reply(200, { messages: [], remaining: list.length, note: 'Preview: nothing is handed out here.' });
+    if (!sendingHours(now)) return reply(200, { messages: [], remaining: (await progress({ list, store })).remaining, note: 'Texts only go out from 9 AM to 8 PM.' });
 
     const size = Math.min(50, Math.max(1, Number(url.searchParams.get('size')) || 40));
     const batch = await nextBatch({ list, store, size, now });
     console.log(`blast ${BLAST.id}: handed out ${batch.messages.length}, ${batch.remaining} left`);
-    return json(200, batch);
+    return reply(200, batch);
   } catch (err) {
     console.error('blast failed:', err.message);
-    return json(502, { error: 'Could not build the list right now', messages: [] });
+    return reply(502, { error: 'Could not build the list right now', messages: [] });
   }
 };
 
