@@ -49,7 +49,9 @@ const CUST = {
   C1: { id: 'C1', given_name: 'Pat', family_name: 'Example', phone_number: '+17325550101', email: 'pat@example.com' },
   C2: { id: 'C2', given_name: 'Lee', family_name: 'Sample', phone_number: '+17325550202', email: 'lee@example.com' },
   C3: { id: 'C3', given_name: 'Kim', family_name: 'Example', phone_number: '+17325550101', email: 'kim@example.com' },
+  C5: { id: 'C5', given_name: 'Sam', family_name: 'Phoneonly', phone_number: '+17325550505', email: '' },
 };
+let nextCust = 10;
 const future = new Date(Date.now() + 3 * 86400000).toISOString();
 let bookings = {}, created = [], nextId = 1;
 global.fetch = async (url, opts = {}) => {
@@ -71,9 +73,13 @@ global.fetch = async (url, opts = {}) => {
     const e = body?.query?.filter?.phone_number?.exact;
     return ok({ customers: Object.values(CUST).filter((c) => c.phone_number === e).map(({ email, ...c }) => c) });
   }
-  let m = path.match(/^\/v2\/customers\/(C\d)\/custom-attributes\//);
-  if (m) return method === 'GET' ? ok({ custom_attribute: { value: CUST[m[1]].email } }) : ok({});
-  m = path.match(/^\/v2\/customers\/(C\d)$/);
+  if (method === 'POST' && path === '/v2/customers') {
+    const c = { id: 'C' + (nextCust++), given_name: body.given_name, family_name: body.family_name, phone_number: body.phone_number, email: '' };
+    CUST[c.id] = c; const { email, ...out } = c; return ok({ customer: out });
+  }
+  let m = path.match(/^\/v2\/customers\/(C\d+)\/custom-attributes\//);
+  if (m) { if (method === 'GET') return ok({ custom_attribute: { value: CUST[m[1]].email } }); CUST[m[1]].email = body.custom_attribute.value; return ok({}); }
+  m = path.match(/^\/v2\/customers\/(C\d+)$/);
   if (m) { const { email, ...c } = CUST[m[1]]; return ok({ customer: { ...c, version: 1 } }); }
   if (method === 'POST' && path === '/v2/bookings') {
     const b = { id: 'BK' + (nextId++), version: 0, status: 'ACCEPTED', ...body.booking }; bookings[b.id] = b; created.push(b);
@@ -124,6 +130,36 @@ check('while that visit stands it is not offered again', r.body.gifts.length ===
 bookings[created.at(-1).id].status = 'CANCELLED_BY_CUSTOMER';
 r = await call({ action: 'mygifts', phone: pat.phone, email: pat.email });
 check('cancelled: it is offered again, with its service', JSON.stringify(r.body.gifts) === JSON.stringify([{ serial: 'SBS-W002', serviceId: EXEC, serviceName: 'The Executive' }]), JSON.stringify(r.body));
+
+// ---- 2b. a phone-only record, and one person with two records ----
+// Sam's record (from the shop) has a phone and no email. His certificate was first used at the chair.
+await soldOnline(store, 'SBS-W006', { value: 100, serviceId: null });
+await linkCertificate('SBS-W006', 'C5', { store });
+const sam = { firstName: 'Sam', lastName: 'Phoneonly', phone: '732-555-0505', email: 'sam@example.com' };
+r = await call({ action: 'mygifts', phone: sam.phone, email: sam.email });
+check('phone only on file: no email to match yet, so nothing is shown', r.body.gifts.length === 0, JSON.stringify(r.body));
+r = await call({ ...sam, services: [FADE], startAt: future, idempotencyKey: 'K6', giftCert: 'W6' });
+check('...he types the number once and books with it', r.status === 200 && r.body.booking?.gift?.serial === 'SBS-W006', JSON.stringify(r));
+check('...and that booking saves his email to his record', CUST.C5.email === 'sam@example.com');
+r = await call({ action: 'mygifts', phone: sam.phone, email: sam.email });
+check('from then on it is offered with what is left', JSON.stringify(r.body.gifts) === JSON.stringify([{ serial: 'SBS-W006', balance: 50 }]), JSON.stringify(r.body));
+
+// Lee (phone 0202, lee@) books from a new phone: Square gets a second record for him.
+await soldOnline(store, 'SBS-W007', { value: 60, serviceId: null });
+await linkCertificate('SBS-W007', 'C2', { store });
+const leeNew = { ...lee, phone: '732-555-0303' };
+r = await call({ ...leeNew, services: [FADE], startAt: future, idempotencyKey: 'K7', giftCert: 'W7' });
+const newId = Object.keys(CUST).find((k) => CUST[k].phone_number === '+17325550303');
+check('same email, new phone number: Lee can still use his certificate', r.status === 200 && r.body.booking?.gift?.serial === 'SBS-W007' && newId, JSON.stringify(r));
+check('...it stays his first record’s, and is listed on the new one too', await ownerOf('SBS-W007', store) === 'C2' && (await clientCertificates(newId, store)).includes('SBS-W007'));
+r = await call({ action: 'mygifts', phone: leeNew.phone, email: lee.email });
+check('...so his new number and email see it next time', r.body.gifts.some((g) => g.serial === 'SBS-W007' && g.balance === 10), JSON.stringify(r.body));
+r = await call({ action: 'mygifts', phone: lee.phone, email: lee.email });
+check('...and so do his old number and email', r.body.gifts.some((g) => g.serial === 'SBS-W007'), JSON.stringify(r.body));
+
+// A stranger (other phone, other email) with Sam's number is still refused.
+r = await call({ firstName: 'Ray', lastName: 'Other', phone: '732-555-0909', email: 'ray@example.com', services: [FADE], startAt: future, idempotencyKey: 'K8', giftCert: 'W6' });
+check('different phone and different email: still refused', r.status === 400 && /saved to another client/.test(r.body.error), JSON.stringify(r));
 
 // ---- 3. at the chair ----
 const giftDisc = (cents) => ({ uid: 'g', name: 'Gift Certificate', applied_money: { amount: cents } });

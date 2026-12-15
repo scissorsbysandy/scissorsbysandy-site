@@ -29,7 +29,7 @@ const HOST = process.env.SQUARE_ENV === 'sandbox'
 import { getStore } from '@netlify/blobs';
 import { catalogService } from '../shared/gift.mjs';
 import { matchCertificate, reserve, attach, release, giftNoteLine, giftFromNote, valueCovers,
-  assertMayUse, linkCertificate, clientCertificates, lookupCertificate } from '../shared/redeem.mjs';
+  assertMayUse, linkCertificate, addToClient, clientCertificates, lookupCertificate } from '../shared/redeem.mjs';
 
 const TOKEN = process.env.SQUARE_ACCESS_TOKEN;
 
@@ -475,8 +475,9 @@ async function createBooking(p, { store } = {}) {
     }
   }
   const customerId = await findOrCreateCustomer(p);
-  // Saved to another client on its first use: not theirs to book with online.
-  if (gift) await assertMayUse(gift.cert.serial, customerId, store);
+  // Saved to another client on its first use: not theirs to book with online,
+  // unless that record is plainly the same person (same phone or same email).
+  const mayUse = gift ? await assertMayUse(gift.cert.serial, customerId, store, (owner) => samePerson(owner, p)) : '';
   if (gift) await reserve(gift.cert.serial, { store, serviceId: gift.serviceId, idem, bookingLive,
     ...(gift.cert.value ? { amount: gift.price, value: gift.cert.value } : {}) });
 
@@ -510,11 +511,24 @@ async function createBooking(p, { store } = {}) {
   }
   if (gift) await attach(gift.cert.serial, booking.id, { store, serviceId: gift.serviceId, idem, ...(gift.cert.value ? { amount: gift.price } : {}) });
   // Its first use saves it to this client, so next time it's offered to them.
-  if (gift) await linkCertificate(gift.cert.serial, customerId, { store, via: 'booking ' + booking.id }).catch((err) => console.error('certificate not saved to client:', err.message));
+  if (gift) await (mayUse === 'shared' ? addToClient(gift.cert.serial, customerId, store)
+    : linkCertificate(gift.cert.serial, customerId, { store, via: 'booking ' + booking.id })).catch((err) => console.error('certificate not saved to client:', err.message));
   return {
     id: booking.id, status: booking.status, startAt: booking.start_at,
     ...(gift ? { gift: { serial: gift.cert.serial, serviceId: gift.serviceId, serviceName: gift.serviceName, price: gift.price, ...(gift.value ? { value: gift.value } : {}) } } : {}),
   };
+}
+
+/** Is this Square record the person booking: the same phone number, or the same email? */
+async function samePerson(customerId, { phone, email }) {
+  try {
+    const { customer } = await square('/v2/customers/' + encodeURIComponent(customerId));
+    const e164 = toE164(phone);
+    if (e164 && customer?.phone_number === e164) return true;
+    const em = String(email || '').trim().toLowerCase();
+    const known = [customer?.email_address, await getNotifyEmail(customerId)].map((x) => String(x || '').trim().toLowerCase());
+    return !!em && known.includes(em);
+  } catch { return false; }
 }
 
 /**

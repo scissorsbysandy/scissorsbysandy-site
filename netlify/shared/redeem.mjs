@@ -234,22 +234,34 @@ export async function linkCertificate(serial, customerId, { store, now = () => n
   if (!serial || !customerId) return '';
   const res = await store.setJSON('owner/' + serial, { customerId, at: now().toISOString(), via }, { onlyIfNew: true });
   const owner = res && res.modified === false ? await ownerOf(serial, store) : customerId;
-  if (owner !== customerId) return owner;
+  if (owner === customerId) await addToClient(serial, customerId, store);
+  return owner;
+}
+/** List the certificate on this client's profile too (it stays its owner's). */
+export async function addToClient(serial, customerId, store) {
   const key = 'client/' + customerId;
   for (let i = 0; i < 5; i++) {
     const cur = await store.getWithMetadata(key, { type: 'json' });
     const serials = cur?.data?.serials || [];
-    if (serials.includes(serial)) return owner;
+    if (serials.includes(serial)) return;
     const next = { serials: [...serials, serial] };
     const r = cur ? await store.setJSON(key, next, { onlyIfMatch: cur.etag }) : await store.setJSON(key, next, { onlyIfNew: true });
-    if (!r || r.modified !== false) return owner;
+    if (!r || r.modified !== false) return;
   }
   throw new Error('could not save certificate ' + serial + ' to the client');
 }
-/** A certificate saved to another client can't be booked with online. */
-export async function assertMayUse(serial, customerId, store) {
+/**
+ * May this client book with the certificate online? Yes if it is theirs or no
+ * one's yet. If it is saved to another Square record, yes only when that record
+ * is plainly the same person (the same phone number, or the same email): one
+ * client can end up with two records, say a phone-only record from the shop and
+ * a newer one from booking with another number. -> 'own' | 'shared', or throws.
+ */
+export async function assertMayUse(serial, customerId, store, samePerson) {
   const owner = await ownerOf(serial, store);
-  if (owner && customerId && owner !== customerId) throw bad(MSG.otherClient);
+  if (!owner || !customerId || owner === customerId) return 'own';
+  if (samePerson && await samePerson(owner)) return 'shared';
+  throw bad(MSG.otherClient);
 }
 
 /** Hold the certificate for a booking about to be made. Fails if another booking holds it. */
