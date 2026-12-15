@@ -46,7 +46,9 @@ async function session(tz='America/New_York'){
       const all=[...NOV,...DEC].filter(s=>{const t=new Date(s);return t>=from&&t<to});
       return J(200,{slots:all});
     }
-    const body=JSON.parse(req.postData()||'{}'); seen.push(body);
+    const body=JSON.parse(req.postData()||'{}');
+    if(body.action==='mygifts') return route.fulfill({status:200,contentType:'application/json',body:'{"gifts":[]}'});
+    seen.push(body);
     if(body.action==='find') return J(200,{client:{firstName:'Pat',lastName:'Example'},bookings:BOOKED});
     if(body.action==='reschedule') return J(200,{booking:{id:body.bookingId,status:'ACCEPTED',startAt:body.startAt}});
     return J(200,{booking:{id:'BK_NEW',status:'ACCEPTED'}});

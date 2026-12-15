@@ -37,7 +37,9 @@ async function session(tz, onPost) {
     const req = route.request();
     if (req.method() === 'GET') { gets.push(req.url());
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ slots: SLOTS }) }) }
-    const body = JSON.parse(req.postData() || '{}'); posts.push(body);
+    const body = JSON.parse(req.postData() || '{}');
+    if (body.action === 'mygifts') return route.fulfill({ status: 200, contentType: 'application/json', body: '{"gifts":[]}' });
+    posts.push(body);
     return onPost(route, body, posts.length);
   });
   await page.goto(PAGE); await page.waitForTimeout(700);

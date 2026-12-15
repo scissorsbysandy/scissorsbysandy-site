@@ -1,7 +1,9 @@
 /**
  * Every 10 minutes: gift certificates Sandy sold at the shop, rung up in Square
  * as the "Gift Certificate" item with the number in the note, are written down
- * so the website knows them when they are used to book (see shared/shopsales.mjs).
+ * so the website knows them when they are used to book; checkouts that used a
+ * certificate are taken off it, and certificates are saved to their clients
+ * (see shared/shopsales.mjs).
  * Scheduled functions only run on the live site.
  */
 import { getStore } from '@netlify/blobs';
@@ -26,7 +28,7 @@ export default async () => {
       locationId,
       serviceName,
     });
-    if (report.orders || report.byHand.length) console.log('shop gift sales:', JSON.stringify(report));
+    if (report.orders || report.byHand.length || report.used.length || report.linked.length) console.log('shop gift sales:', JSON.stringify(report));
   } catch (err) {
     console.error('shop gift sweep failed:', err.message);
   }

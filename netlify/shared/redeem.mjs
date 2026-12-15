@@ -186,6 +186,7 @@ export const MSG = {
   used: 'That certificate has already been used, or is booked for another visit. Please call or text me at (848) 230-5995',
   expired: 'That certificate has expired. Please call or text me at (848) 230-5995 and I’ll sort it out',
   spent: 'That certificate has been used up, or what’s left is booked for another visit. Please call or text me at (848) 230-5995',
+  otherClient: 'That certificate is saved to another client. Please call or text me at (848) 230-5995',
 };
 
 /**
@@ -209,6 +210,46 @@ export async function matchCertificate(raw, services, opts = {}) {
   const chosen = String(opts.chosen || '');
   if (chosen && ids.includes(chosen)) return { cert, serviceId: chosen };
   throw bad('Which service is the certificate for?', { choose: ids, cert });
+}
+
+/* ------------------------------------------------------------------------
+ * Certificates saved to a client (15 Dec 2026).
+ *
+ * The first visit that uses a certificate, booked online or checked out at the
+ * chair, saves it to that client's Square profile. After that the booking page
+ * offers it to them (once their phone and email both match the profile), and
+ * Sandy can check it out without typing the number. Someone else can't book
+ * with it online. Using it is always the client's choice.
+ *   owner/SBS-022       -> { customerId, at, via }
+ *   client/<customerId> -> { serials: ['SBS-022', ...] }   oldest first
+ * ---------------------------------------------------------------------- */
+export async function ownerOf(serial, store) {
+  return (await store.get('owner/' + serial, { type: 'json' }))?.customerId || '';
+}
+export async function clientCertificates(customerId, store) {
+  return customerId ? (await store.get('client/' + customerId, { type: 'json' }))?.serials || [] : [];
+}
+/** Save the certificate to this client, unless it is already someone's. -> the owner */
+export async function linkCertificate(serial, customerId, { store, now = () => new Date(), via = '' } = {}) {
+  if (!serial || !customerId) return '';
+  const res = await store.setJSON('owner/' + serial, { customerId, at: now().toISOString(), via }, { onlyIfNew: true });
+  const owner = res && res.modified === false ? await ownerOf(serial, store) : customerId;
+  if (owner !== customerId) return owner;
+  const key = 'client/' + customerId;
+  for (let i = 0; i < 5; i++) {
+    const cur = await store.getWithMetadata(key, { type: 'json' });
+    const serials = cur?.data?.serials || [];
+    if (serials.includes(serial)) return owner;
+    const next = { serials: [...serials, serial] };
+    const r = cur ? await store.setJSON(key, next, { onlyIfMatch: cur.etag }) : await store.setJSON(key, next, { onlyIfNew: true });
+    if (!r || r.modified !== false) return owner;
+  }
+  throw new Error('could not save certificate ' + serial + ' to the client');
+}
+/** A certificate saved to another client can't be booked with online. */
+export async function assertMayUse(serial, customerId, store) {
+  const owner = await ownerOf(serial, store);
+  if (owner && customerId && owner !== customerId) throw bad(MSG.otherClient);
 }
 
 /** Hold the certificate for a booking about to be made. Fails if another booking holds it. */

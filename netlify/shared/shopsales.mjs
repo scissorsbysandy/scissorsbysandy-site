@@ -15,7 +15,7 @@
  * A sale with no number in its note is left alone: the certificate still works
  * online, and the booking asks Sandy to check it, as before.
  */
-import { PRINTED, normalizeSerial } from './redeem.mjs';
+import { PRINTED, normalizeSerial, linkCertificate, clientCertificates, lookupCertificate, ownerOf } from './redeem.mjs';
 
 /** The "Gift Certificate" item in Square, made 3 Dec 2026. */
 export const GIFT_ITEM = 'S2VZ6VE5YCPZVSWROBWKCGAO';
@@ -207,28 +207,89 @@ async function sameDayBooking(serial, day, { square, store }) {
  * Write down what a certificate paid in one completed checkout.
  * -> { orderId, serials, amount, recorded: true|false }, or null if no certificate was used.
  */
-export async function recordUse(order, { square, store }) {
+export async function recordUse(order, { square, store, bookingLive = liveBooking(square), now = () => new Date() }) {
   const disc = (order.discounts || []).filter(isGiftDiscount);
   if (!disc.length) return null;
   const amount = disc.reduce((a, d) => a + Number(d.applied_money?.amount ?? d.amount_money?.amount ?? 0), 0) / 100;
   const notes = [order.ticket_name, ...disc.map((d) => d.name), ...(order.line_items || []).map((li) => li.note)].filter(Boolean);
   let serials = readUseNote(notes);
   if (!serials.length) serials = readUseNote(await paymentNotes(square, order));
-  const out = { orderId: order.id, serials, amount, recorded: false };
+  const at = order.closed_at || order.created_at;
+  const day = shopDay(at);
+  const customerId = order.customer_id || '';
+  // No number typed: the certificate saved to the client on the sale, if they have one.
+  let fromProfile = false;
+  if (!serials.length && customerId) {
+    const saved = await pickSaved(customerId, day, { square, store, bookingLive, now });
+    if (saved) { serials = [saved]; fromProfile = true; }
+  }
+  const out = { orderId: order.id, serials, amount, recorded: false, ...(fromProfile ? { fromProfile } : {}) };
   // No number, or two certificates on one checkout: Sandy would need to say which paid what.
   if (serials.length !== 1 || !(amount > 0)) return out;
   const serial = serials[0];
-  const at = order.closed_at || order.created_at;
-  const day = shopDay(at);
   const replaces = await sameDayBooking(serial, day, { square, store });
   const key = 'chair/' + serial;
   for (let i = 0; i < 5; i++) {
     const cur = await store.getWithMetadata(key, { type: 'json' });
     const uses = { ...(cur?.data?.uses || {}), [order.id]: { amount, day, at, ...(replaces ? { replaces } : {}) } };
     const res = cur ? await store.setJSON(key, { uses }, { onlyIfMatch: cur.etag }) : await store.setJSON(key, { uses }, { onlyIfNew: true });
-    if (!res || res.modified !== false) return { ...out, serial, recorded: true, ...(replaces ? { replaces } : {}) };
+    if (!res || res.modified !== false) {
+      // Its first use saves it to the client on the sale (never moves it from another).
+      if (customerId) await linkCertificate(serial, customerId, { store, now, via: 'checkout ' + order.id }).catch((err) => console.error('certificate not saved to client:', err.message));
+      return { ...out, serial, recorded: true, ...(replaces ? { replaces } : {}) };
+    }
   }
   throw new Error('could not record certificate ' + serial);
+}
+
+/** Does a booking still stand (not cancelled, declined or a no-show)? */
+function liveBooking(square) {
+  return async (id) => {
+    try {
+      const { booking } = await square('/v2/bookings/' + encodeURIComponent(id));
+      return !(String(booking?.status).startsWith('CANCELLED') || booking?.status === 'DECLINED' || booking?.status === 'NO_SHOW');
+    } catch (err) { return !(err.status === 400 || err.status === 404); }
+  };
+}
+
+/**
+ * The client's saved certificate this checkout used: the one their booking for
+ * today held, otherwise the oldest with something left on it.
+ */
+async function pickSaved(customerId, day, { square, store, bookingLive, now }) {
+  const serials = await clientCertificates(customerId, store);
+  for (const serial of serials) if (await sameDayBooking(serial, day, { square, store })) return serial;
+  for (const serial of serials) {
+    const c = await lookupCertificate(serial, { store, bookingLive, now });
+    if (c.status === 'valid') return serial;
+  }
+  return '';
+}
+
+/**
+ * Certificates booked online before they were saved to clients (15 Dec 2026):
+ * each is saved to the client of the booking holding it. -> [...serials saved]
+ */
+export async function linkHeld({ square, store, now = () => new Date() }) {
+  const linked = [];
+  const { blobs = [] } = (await store.list({ prefix: 'redeemed/' })) || {};
+  for (const { key } of blobs) {
+    if (!key.startsWith('redeemed/')) continue;
+    const serial = key.slice('redeemed/'.length);
+    if (await ownerOf(serial, store)) continue;
+    const held = await store.get(key, { type: 'json' });
+    const ids = [held?.bookingId, ...Object.keys(held?.uses || {})].filter((k) => k && k !== 'pending' && !k.startsWith('pending:'));
+    for (const id of ids) {
+      try {
+        const { booking } = await square('/v2/bookings/' + encodeURIComponent(id));
+        if (!booking?.customer_id || String(booking.status).startsWith('CANCELLED') || booking.status === 'DECLINED') continue;
+        await linkCertificate(serial, booking.customer_id, { store, now, via: 'booking ' + id });
+        linked.push(serial);
+        break;
+      } catch { /* try its next booking */ }
+    }
+  }
+  return linked;
 }
 
 /**
@@ -238,8 +299,9 @@ export async function recordUse(order, { square, store }) {
  */
 export async function sweepShopSales({ square, store, locationId, now = () => new Date(), serviceName }) {
   const since = new Date(now().getTime() - 3 * 86400000).toISOString();
-  const report = { orders: 0, recorded: [], unnumbered: 0, byHand: [], used: [] };
+  const report = { orders: 0, recorded: [], unnumbered: 0, byHand: [], used: [], linked: [] };
   try { report.byHand = await logByHand({ store, serviceName }); } catch (err) { console.error('logging by hand failed:', err.message); }
+  try { report.linked = await linkHeld({ square, store, now }); } catch (err) { console.error('saving booked certificates to clients failed:', err.message); }
   let cursor;
   for (let page = 0; page < 5; page++) {
     const res = await square('/v2/orders/search', {
@@ -257,7 +319,7 @@ export async function sweepShopSales({ square, store, locationId, now = () => ne
     for (const order of res.orders || []) {
       if ((order.discounts || []).some(isGiftDiscount) && !(await store.get('chairuse/' + order.id, { type: 'json' }))) {
         try {
-          const used = await recordUse(order, { square, store });
+          const used = await recordUse(order, { square, store, now });
           if (used) {
             report.used.push(used);
             await store.setJSON('chairuse/' + order.id, { at: now().toISOString(), ...used });
