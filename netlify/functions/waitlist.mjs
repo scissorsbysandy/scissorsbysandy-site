@@ -14,7 +14,9 @@
  *   WAITLIST_MAIL_KEY   shared secret the workflow checks before sending anything
  */
 import { getStore } from '@netlify/blobs';
-import { availability, phonesBooked, toE164 } from './square.mjs';
+import { offeredTimes as availability, phonesBooked, toE164 } from './square.mjs';
+// availability here is the smart times the booking page shows (15 Dec 2026),
+// so a waitlist email never names a time the page hides.
 import { join, leave, sweep, forgetSeen, makeMailer } from '../shared/waitlist.mjs';
 
 const json = (status, body) => new Response(JSON.stringify(body), {

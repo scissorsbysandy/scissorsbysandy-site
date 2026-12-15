@@ -211,6 +211,16 @@ export function smartSlots(starts, minGap = MIN_GAP_MIN, step = 15) {
 }
 
 /**
+ * The times clients are offered, everywhere: the booking page and the
+ * waitlist's "a time opened up" emails, so an email never names a time the
+ * page then hides. Checking a time is still free at the moment of booking uses
+ * Square's full list (availability), which is the real test.
+ */
+export async function offeredTimes(serviceIds, fromISO, toISO) {
+  return smartSlots(await availability(serviceIds, fromISO, toISO));
+}
+
+/**
  * Phone numbers of everyone booked between two instants, wherever they booked
  * (the site, the Square app, a phone call Sandy typed in). The waitlist uses
  * it so someone who has since booked the day they were waiting for comes off
@@ -1137,7 +1147,7 @@ export default async (request, context) => {
       const to = url.searchParams.get('to');
       if (!services || !from || !to) return json(400, { error: 'services, from and to are all required' });
       // Smart times: never offer a time that strands an unbookable sliver.
-      return json(200, { slots: smartSlots(await availability(asServices(services), from, to)) });
+      return json(200, { slots: await offeredTimes(asServices(services), from, to) });
     }
 
     if (request.method === 'POST') {

@@ -10,7 +10,7 @@
  * site, so this always works on the real list.
  */
 import { getStore } from '@netlify/blobs';
-import { availability, phonesBooked } from './square.mjs';
+import { offeredTimes, phonesBooked } from './square.mjs';
 import { sweep } from '../shared/waitlist.mjs';
 import { mailer } from './waitlist.mjs';
 
@@ -18,7 +18,8 @@ export default async () => {
   try {
     const report = await sweep({
       store: getStore({ name: 'waitlist', consistency: 'strong' }),
-      availability,
+      // The same smart times the booking page shows.
+      availability: offeredTimes,
       phonesBooked,
       mail: mailer(),
     });
