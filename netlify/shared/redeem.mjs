@@ -30,6 +30,8 @@
  *   serial/SBS-W001   -> { ref }   written when the certificate is numbered
  *   redeemed/SBS-W001 -> { bookingId, idem, serviceId, at }   the hold
  *   redeemed/SBS-022  -> { uses: { <bookingId | pending:idem>: { amount, at } } }
+ *   chair/SBS-022     -> { uses: { <orderId>: { amount, day, at, replaces? } } }
+ *                        used at checkout in Square (shopsales.mjs, 15 Dec 2026)
  *                        a dollar certificate: what each visit takes from it. A
  *                        visit that is cancelled (or a no-show) gives its share back.
  */
@@ -58,17 +60,28 @@ export function normalizeSerial(raw) {
 }
 
 /**
- * Dollar certificates used at the chair without an online booking, so the
- * website can't see them: { 'SBS-022': [{ amount: 50, at: '2026-12-20' }] }.
- * Numbers only, no names.
+ * Dollar certificates used at the chair before checkouts were read (or rung up
+ * without the Gift Certificate discount), entered by hand:
+ * { 'SBS-022': [{ amount: 50, at: '2026-12-20' }] }. Numbers only, no names.
  */
 export const SHOP_USES = {};
+
+/** Checkouts where Sandy used this certificate (the Gift Certificate discount with its number). */
+async function chairUses(serial, store) {
+  return Object.values((await store.get('chair/' + serial, { type: 'json' }))?.uses || {});
+}
 
 /** What is left on a dollar certificate, leaving out the asker's own visit. */
 async function balanceOf(serial, value, { store, bookingId = '', idem = '', bookingLive, now }) {
   let left = Number(value) - (SHOP_USES[serial] || []).reduce((a, u) => a + Number(u.amount || 0), 0);
+  // What Sandy took off at checkouts (shopsales.mjs). A checkout for a visit booked
+  // online with the certificate stands in for that booking's share.
+  const chair = await chairUses(serial, store);
+  const settled = new Set(chair.map((u) => u.replaces).filter(Boolean));
+  for (const u of chair) left -= Number(u.amount || 0);
   const uses = (await store.get('redeemed/' + serial, { type: 'json' }))?.uses || {};
   for (const [key, u] of Object.entries(uses)) {
+    if (settled.has(key)) continue;
     if (await useCounts(key, u, { bookingId, idem, bookingLive, now })) left -= Number(u.amount || 0);
   }
   return Math.max(0, Math.round(left * 100) / 100);
@@ -146,7 +159,7 @@ export async function lookupCertificate(raw, { store, bookingId = '', idem = '',
       const balance = await balanceOf(serial, r.value, { store, bookingId, idem, bookingLive, now });
       return { ...base, serviceId: null, serviceName: '', value: Number(r.value), balance, status: balance > 0 ? 'valid' : 'spent' };
     }
-    return { ...base, status: (await busy()) ? 'used' : 'valid' };
+    return { ...base, status: (await busy()) || (await chairUses(serial, store)).length ? 'used' : 'valid' };
   }
 
   const p = PRINTED(Number(serial.slice(4)));
@@ -164,13 +177,13 @@ export async function lookupCertificate(raw, { store, bookingId = '', idem = '',
     Object.assign(base, { recorded: true, serviceId: p.serviceId || sold.serviceId,
       serviceName: p.serviceId ? base.serviceName : (sold.serviceName || ''), ...(sold.to ? { to: sold.to } : {}) });
   }
-  return { ...base, status: (await busy()) ? 'used' : 'valid' };
+  return { ...base, status: (await busy()) || (await chairUses(serial, store)).length ? 'used' : 'valid' };
 }
 
 const bad = (msg, extra = {}) => Object.assign(new Error(msg), { status: 400 }, extra);
 export const MSG = {
   unknown: "I can't find that certificate number. Please check it, or call or text me at (848) 230-5995",
-  used: 'That certificate is already booked for another visit. Please call or text me at (848) 230-5995',
+  used: 'That certificate has already been used, or is booked for another visit. Please call or text me at (848) 230-5995',
   expired: 'That certificate has expired. Please call or text me at (848) 230-5995 and I’ll sort it out',
   spent: 'That certificate has been used up, or what’s left is booked for another visit. Please call or text me at (848) 230-5995',
 };
@@ -267,11 +280,14 @@ const usd = (n) => '$' + (Math.round(Number(n) * 100) / 100).toFixed(2).replace(
 export const valueCovers = (value, total) => Math.max(0, Math.min(Number(value) || 0, Number(total) || 0));
 export function giftNoteLine({ cert, serviceId, serviceName, price }) {
   // A dollar certificate: `price` is this visit's share of it.
-  if (cert.value) return `${GIFT_MARK} ${cert.serial}: ${usd(price)} off this visit. From a ${usd(cert.value)} certificate; take it off the total and charge only the rest. [gift value ${price}]`;
+  // A dollar certificate: how to check it out, so the website takes off what was
+  // actually used (shopsales.mjs). The Zapier emails read this note back too.
+  const howTo = `At checkout: Gift Certificate discount, and ${cert.serial} in the item's note.`;
+  if (cert.value) return `${GIFT_MARK} ${cert.serial}: ${usd(price)} off this visit. From a ${usd(cert.value)} certificate; take it off the total and charge only the rest (a first responder discount comes off first). ${howTo} [gift value ${price}]`;
   const amount = usd(price);
   return `${GIFT_MARK} ${cert.serial}: covers ${serviceName} (${amount}). Don't charge for it.` +
     (cert.kind === 'printed' && !cert.recorded ? ' Printed certificate: check the number against your records.' : '') +
-    ` [gift ${serviceId}]`;
+    ` [gift ${serviceId}]`;   // wording fixed: the booking emails in Zapier read it back
 }
 /**
  * { serial, serviceName, price, serviceId, printed } from a booking's note, or null.

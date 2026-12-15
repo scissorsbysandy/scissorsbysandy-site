@@ -142,13 +142,103 @@ export async function logByHand({ store, serviceName, list = LOGGED_BY_HAND }) {
   return written;
 }
 
+/* ------------------------------------------------------------------------
+ * Certificates used at the chair (15 Dec 2026).
+ *
+ * At checkout Sandy rings up the visit as usual, applies the "Gift
+ * Certificate" discount for the amount the certificate pays, and types the
+ * certificate number in the note ("SBS-022", "22" or "W001"). If the client is
+ * a first responder she applies that discount first, so the certificate only
+ * pays what is left. The sweep reads the checkout and writes down what the
+ * certificate paid, whatever the visit was booked through:
+ *   chair/SBS-022   -> { uses: { <orderId>: { amount, day, at, replaces? } } }
+ *   chairuse/<order> -> the checkout, once read
+ * A dollar certificate's balance goes down by what the discount took; a
+ * certificate for a service is used. If the visit was booked online with the
+ * certificate, the checkout replaces the share the booking set aside
+ * (`replaces`: that booking), so nothing is counted twice and the balance is
+ * what Sandy actually took off.
+ * ---------------------------------------------------------------------- */
+
+/** The discount Sandy applies at checkout (variable amount, made 15 Dec 2026). */
+export const isGiftDiscount = (d) => /^\s*gift\s*cert/i.test(String(d?.name || ''));
+const issued = (serial) => /^SBS-(W\d{3,4}|TEST-\d{3,4})$/.test(serial) || isPrinted(serial);
+
 /**
- * Every few minutes: shop sales of the last three days not yet read.
- * -> { orders, recorded: [...serials], unnumbered, byHand: [...serials] }
+ * Certificate numbers in checkout notes. "SBS-022", "#22", "W001" count anywhere
+ * in a note; a bare "22" only when it is the whole note (give or take words like
+ * "gift cert" or "first responder"), so a date or a time in a note Square or the
+ * website wrote ("appointment Fri, Dec 11, 6:00 PM") is never read as one.
+ * Dollar figures ("$25") are never numbers.
+ */
+export function readUseNote(notes) {
+  const serials = [];
+  const add = (s) => { if (s && issued(s) && !serials.includes(s)) serials.push(s); };
+  for (const note of [].concat(notes || [])) {
+    let t = String(note || '').replace(/\$\s*\d[\d,]*(\.\d+)?/g, ' ');
+    t = t.replace(/\bSBS[\s#-]*(W|TEST[\s#-]*)?\s*(\d{1,4})\b|\b(W|TEST[\s#-]*)\s*#?\s*(\d{1,4})\b|#\s*(\d{1,3})\b/gi,
+      (w, k1, d1, k2, d2, d3) => {
+        const k = (k1 || k2 || '').replace(/[\s#-]/g, '');
+        add(normalizeSerial(k + (d1 || d2 || d3)));
+        return ' ';
+      });
+    const rest = t.replace(/\b(gift|cert(ificate)?s?|no\.?|num(ber)?|first|responders?|discount|used?|paid|for|off)\b/gi, ' ').replace(/[^0-9A-Za-z]+/g, ' ').trim();
+    if (/^\d{1,3}$/.test(rest)) add(normalizeSerial(rest));
+  }
+  return serials;
+}
+
+const shopDay = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(iso));
+
+/** The online booking for this same day that held the certificate, if any. */
+async function sameDayBooking(serial, day, { square, store }) {
+  const held = await store.get('redeemed/' + serial, { type: 'json' });
+  const ids = [held?.bookingId, ...Object.keys(held?.uses || {})].filter((k) => k && k !== 'pending' && !k.startsWith('pending:'));
+  for (const id of ids) {
+    try {
+      const { booking } = await square('/v2/bookings/' + encodeURIComponent(id));
+      if (booking?.start_at && shopDay(booking.start_at) === day) return id;
+    } catch { /* not a booking Square knows: nothing to replace */ }
+  }
+  return '';
+}
+
+/**
+ * Write down what a certificate paid in one completed checkout.
+ * -> { orderId, serials, amount, recorded: true|false }, or null if no certificate was used.
+ */
+export async function recordUse(order, { square, store }) {
+  const disc = (order.discounts || []).filter(isGiftDiscount);
+  if (!disc.length) return null;
+  const amount = disc.reduce((a, d) => a + Number(d.applied_money?.amount ?? d.amount_money?.amount ?? 0), 0) / 100;
+  const notes = [order.ticket_name, ...disc.map((d) => d.name), ...(order.line_items || []).map((li) => li.note)].filter(Boolean);
+  let serials = readUseNote(notes);
+  if (!serials.length) serials = readUseNote(await paymentNotes(square, order));
+  const out = { orderId: order.id, serials, amount, recorded: false };
+  // No number, or two certificates on one checkout: Sandy would need to say which paid what.
+  if (serials.length !== 1 || !(amount > 0)) return out;
+  const serial = serials[0];
+  const at = order.closed_at || order.created_at;
+  const day = shopDay(at);
+  const replaces = await sameDayBooking(serial, day, { square, store });
+  const key = 'chair/' + serial;
+  for (let i = 0; i < 5; i++) {
+    const cur = await store.getWithMetadata(key, { type: 'json' });
+    const uses = { ...(cur?.data?.uses || {}), [order.id]: { amount, day, at, ...(replaces ? { replaces } : {}) } };
+    const res = cur ? await store.setJSON(key, { uses }, { onlyIfMatch: cur.etag }) : await store.setJSON(key, { uses }, { onlyIfNew: true });
+    if (!res || res.modified !== false) return { ...out, serial, recorded: true, ...(replaces ? { replaces } : {}) };
+  }
+  throw new Error('could not record certificate ' + serial);
+}
+
+/**
+ * Every few minutes: shop sales of the last three days not yet read, and
+ * checkouts where a certificate paid for the visit.
+ * -> { orders, recorded: [...serials], unnumbered, byHand: [...serials], used: [...] }
  */
 export async function sweepShopSales({ square, store, locationId, now = () => new Date(), serviceName }) {
   const since = new Date(now().getTime() - 3 * 86400000).toISOString();
-  const report = { orders: 0, recorded: [], unnumbered: 0, byHand: [] };
+  const report = { orders: 0, recorded: [], unnumbered: 0, byHand: [], used: [] };
   try { report.byHand = await logByHand({ store, serviceName }); } catch (err) { console.error('logging by hand failed:', err.message); }
   let cursor;
   for (let page = 0; page < 5; page++) {
@@ -165,6 +255,15 @@ export async function sweepShopSales({ square, store, locationId, now = () => ne
       },
     });
     for (const order of res.orders || []) {
+      if ((order.discounts || []).some(isGiftDiscount) && !(await store.get('chairuse/' + order.id, { type: 'json' }))) {
+        try {
+          const used = await recordUse(order, { square, store });
+          if (used) {
+            report.used.push(used);
+            await store.setJSON('chairuse/' + order.id, { at: now().toISOString(), ...used });
+          }
+        } catch (err) { console.error('certificate use not recorded:', order.id, err.message); }
+      }
       if (!(order.line_items || []).some((li) => GIFT_FOR[li.catalog_object_id])) continue;
       const key = 'shopsale/' + order.id;
       if (await store.get(key, { type: 'json' })) continue;
