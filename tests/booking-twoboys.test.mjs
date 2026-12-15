@@ -28,7 +28,7 @@ const posts=[]; const gets=[];
 await page.route('**/api/square*', async r=>{
   const req=r.request();
   if(req.method()==='GET'){ gets.push(req.url()); return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({slots:SLOTS})}) }
-  posts.push(JSON.parse(req.postData()||'{}'));
+  {const b=JSON.parse(req.postData()||'{}'); if(b.action==='mygifts') return r.fulfill({status:200,contentType:'application/json',body:'{"gifts":[]}'}); posts.push(b);}
   return r.fulfill({status:200,contentType:'application/json',body:'{"booking":{"id":"BK","status":"ACCEPTED"}}'});
 });
 let bad=0; const check=(l,c,d='')=>{ if(!c){bad++;console.log(`FAIL  ${l}`);if(d)console.log('        '+d)} else console.log(`PASS  ${l}`) };

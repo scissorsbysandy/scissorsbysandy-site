@@ -52,6 +52,8 @@ try:
         shutil.copytree(os.path.join(ROOT, d), os.path.join(tmp, d),
                         ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copy(os.path.join(ROOT, 'netlify.toml'), tmp)   # preflight reads the Netlify settings too
+    os.makedirs(os.path.join(tmp, 'netlify', 'shared'))     # and the gift limits (dollar certificates)
+    shutil.copy(os.path.join(ROOT, 'netlify', 'shared', 'gift.mjs'), os.path.join(tmp, 'netlify', 'shared'))
     site = os.path.join(tmp, 'site')
 
     def site_state_checks(when):

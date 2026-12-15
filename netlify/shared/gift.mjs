@@ -7,6 +7,11 @@
  * the certificate is filled in (certificate.mjs) and emailed to the buyer, and
  * Sandy gets a confirmation with the same certificate attached.
  *
+ * A dollar certificate (15 Dec 2026): the buyer picks an amount instead of a
+ * service, $20 to $1,000 in whole dollars. It is good toward any service and
+ * works like the printed dollar certificates: each visit takes what it can of
+ * what is left, and the client pays the rest of a visit that costs more.
+ *
  * Nothing here trusts the browser for money. The page sends the service's
  * Square id; the price and name come from Square's own catalog, so the
  * checkout always charges what the service costs in Square today.
@@ -19,6 +24,10 @@
 const REF_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O or 1/I to misread
 const KEEP_UNPAID_DAYS = 3;                              // an abandoned checkout is forgotten after this
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export const MIN_DOLLARS = 20;
+export const MAX_DOLLARS = 1000;
+/** What a dollar certificate is called on the certificate, the emails and in Square. */
+export const valueName = (value) => `$${Number(value).toLocaleString('en-US')} toward any service`;
 
 export function newRef(random = (n) => crypto.getRandomValues(new Uint8Array(n))) {
   const bytes = random(8);
@@ -33,6 +42,8 @@ export function readOrder(body) {
   const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
   const order = {
     service: clean(body.service, 40),
+    // A dollar certificate: whole dollars, or 0 for a service.
+    value: body.amount == null || body.amount === '' ? 0 : Number(body.amount),
     to: clean(body.to, 40),
     firstName: clean(body.firstName, 40),
     lastName: clean(body.lastName, 40),
@@ -40,7 +51,12 @@ export function readOrder(body) {
     phone: clean(body.phone, 30),
     message: clean(body.message, 300),
   };
-  if (!/^[A-Z0-9]{10,40}$/.test(order.service)) throw bad('Please choose a service');
+  if (order.value) {
+    if (!Number.isInteger(order.value) || order.value < MIN_DOLLARS || order.value > MAX_DOLLARS) {
+      throw bad(`Please choose an amount from $${MIN_DOLLARS} to $${MAX_DOLLARS.toLocaleString('en-US')}, in whole dollars`);
+    }
+    order.service = '';
+  } else if (!/^[A-Z0-9]{10,40}$/.test(order.service)) throw bad('Please choose a service or an amount');
   if (!order.to) throw bad('Please add the name to put on the certificate');
   if (!order.firstName) throw bad('Please add your name');
   if (!EMAIL_RE.test(order.email)) throw bad('Please check your email address, so I can send you the certificate');
@@ -80,7 +96,10 @@ function phoneE164(raw) {
  */
 export async function createGift(body, { square, setup, store, site, now = () => new Date() }) {
   const order = readOrder(body);
-  const svc = await catalogService(square, order.service);
+  // A dollar certificate is priced by its amount; a service by Square's catalog.
+  const svc = order.value
+    ? { name: valueName(order.value), price: { amount: order.value * 100, currency: 'USD' } }
+    : await catalogService(square, order.service);
   const { locationId } = await setup();
   const ref = newRef();
   const buyer = [order.firstName, order.lastName].filter(Boolean).join(' ');
@@ -119,7 +138,8 @@ export async function createGift(body, { square, setup, store, site, now = () =>
   const record = {
     ref, status: 'pending', createdAt: now().toISOString(),
     orderId: link.order_id, linkId: link.id,
-    serviceId: order.service, serviceName: svc.name, amount: svc.price.amount,
+    serviceId: order.value ? null : order.service, serviceName: svc.name, amount: svc.price.amount,
+    ...(order.value ? { value: order.value } : {}),
     to: order.to, firstName: order.firstName, lastName: order.lastName,
     email: order.email, phone: order.phone, message: order.message, site,
   };
@@ -138,7 +158,7 @@ export async function orderPaid(square, orderId) {
 }
 
 /** What the gift page shows the buyer once they're back. Never their email or phone. */
-const forPage = (r) => ({ paid: true, service: r.serviceName, to: r.to, firstName: r.firstName, serial: r.serial || '' });
+const forPage = (r) => ({ paid: true, service: r.serviceName, to: r.to, firstName: r.firstName, serial: r.serial || '', ...(r.value ? { value: r.value } : {}) });
 
 /** "December 2, 2028": two years from the purchase, in the shop's time zone. */
 export function validThroughFrom(iso) {

@@ -28,7 +28,8 @@ const HOST = process.env.SQUARE_ENV === 'sandbox'
 
 import { getStore } from '@netlify/blobs';
 import { catalogService } from '../shared/gift.mjs';
-import { matchCertificate, reserve, attach, release, giftNoteLine, giftFromNote, valueCovers } from '../shared/redeem.mjs';
+import { matchCertificate, reserve, attach, release, giftNoteLine, giftFromNote, valueCovers,
+  assertMayUse, linkCertificate, addToClient, clientCertificates, lookupCertificate } from '../shared/redeem.mjs';
 
 const TOKEN = process.env.SQUARE_ACCESS_TOKEN;
 
@@ -474,6 +475,9 @@ async function createBooking(p, { store } = {}) {
     }
   }
   const customerId = await findOrCreateCustomer(p);
+  // Saved to another client on its first use: not theirs to book with online,
+  // unless that record is plainly the same person (same phone or same email).
+  const mayUse = gift ? await assertMayUse(gift.cert.serial, customerId, store, (owner) => samePerson(owner, p)) : '';
   if (gift) await reserve(gift.cert.serial, { store, serviceId: gift.serviceId, idem, bookingLive,
     ...(gift.cert.value ? { amount: gift.price, value: gift.cert.value } : {}) });
 
@@ -506,10 +510,57 @@ async function createBooking(p, { store } = {}) {
     throw err;
   }
   if (gift) await attach(gift.cert.serial, booking.id, { store, serviceId: gift.serviceId, idem, ...(gift.cert.value ? { amount: gift.price } : {}) });
+  // Its first use saves it to this client, so next time it's offered to them.
+  if (gift) await (mayUse === 'shared' ? addToClient(gift.cert.serial, customerId, store)
+    : linkCertificate(gift.cert.serial, customerId, { store, via: 'booking ' + booking.id })).catch((err) => console.error('certificate not saved to client:', err.message));
   return {
     id: booking.id, status: booking.status, startAt: booking.start_at,
     ...(gift ? { gift: { serial: gift.cert.serial, serviceId: gift.serviceId, serviceName: gift.serviceName, price: gift.price, ...(gift.value ? { value: gift.value } : {}) } } : {}),
   };
+}
+
+/** Is this Square record the person booking: the same phone number, or the same email? */
+async function samePerson(customerId, { phone, email }) {
+  try {
+    const { customer } = await square('/v2/customers/' + encodeURIComponent(customerId));
+    const e164 = toE164(phone);
+    if (e164 && customer?.phone_number === e164) return true;
+    const em = String(email || '').trim().toLowerCase();
+    const known = [customer?.email_address, await getNotifyEmail(customerId)].map((x) => String(x || '').trim().toLowerCase());
+    return !!em && known.includes(em);
+  } catch { return false; }
+}
+
+/**
+ * The certificates saved to the client booking: only once the phone number and
+ * the email they typed both match the same Square profile, so a phone number
+ * alone never shows anyone's balance. Nothing is used here; the page offers
+ * each one and the client chooses.
+ * -> { gifts: [{ serial, balance } | { serial, serviceId, serviceName }] }
+ */
+export async function savedCertificates({ phone, email }, { store }) {
+  const e164 = toE164(phone);
+  const em = String(email || '').trim().toLowerCase();
+  if (!e164 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em) || !store) return { gifts: [] };
+  const { customers = [] } = await square('/v2/customers/search', {
+    method: 'POST',
+    body: { query: { filter: { phone_number: { exact: e164 } } }, limit: 20 },
+  });
+  const gifts = [];
+  for (const c of customers) {
+    const serials = await clientCertificates(c.id, store);
+    if (!serials.length) continue;
+    const known = [String(c.email_address || ''), await getNotifyEmail(c.id)].map((x) => x.trim().toLowerCase());
+    if (!known.includes(em)) continue;
+    for (const serial of serials) {
+      const cert = await lookupCertificate(serial, { store, bookingLive });
+      if (cert.status !== 'valid') continue;
+      gifts.push(cert.value
+        ? { serial, balance: cert.balance }
+        : { serial, serviceId: cert.serviceId, serviceName: cert.serviceName });
+    }
+  }
+  return { gifts };
 }
 
 /* ---------- changing a booking ------------------------------------------ */
@@ -1188,6 +1239,10 @@ export default async (request, context) => {
         const missing = need(['bookingId']);
         if (missing) return json(400, { error: missing });
         return json(200, { paid: await checkPaid(String(body.bookingId)) });
+      }
+
+      if (action === 'mygifts') {
+        return json(200, await savedCertificates(body, { store: giftStore(context) }));
       }
 
       if (action === 'find') {

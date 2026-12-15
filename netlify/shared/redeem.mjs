@@ -22,12 +22,16 @@
  *                 see shopsales.mjs) is a balance: each visit uses what it
  *                 can of what is left ($50 today, $50 next time), and the
  *                 client pays the rest of a visit that costs more.
+ *                 One bought for a dollar amount (15 Dec 2026, `value` on the
+ *                 purchase) is a balance, the same as a printed dollar one.
  *   SBS-TEST-001  preview purchases only (they live in the preview store).
  *
  * Records, in the same store as the purchases:
  *   serial/SBS-W001   -> { ref }   written when the certificate is numbered
  *   redeemed/SBS-W001 -> { bookingId, idem, serviceId, at }   the hold
  *   redeemed/SBS-022  -> { uses: { <bookingId | pending:idem>: { amount, at } } }
+ *   chair/SBS-022     -> { uses: { <orderId>: { amount, day, at, replaces? } } }
+ *                        used at checkout in Square (shopsales.mjs, 15 Dec 2026)
  *                        a dollar certificate: what each visit takes from it. A
  *                        visit that is cancelled (or a no-show) gives its share back.
  */
@@ -56,17 +60,28 @@ export function normalizeSerial(raw) {
 }
 
 /**
- * Dollar certificates used at the chair without an online booking, so the
- * website can't see them: { 'SBS-022': [{ amount: 50, at: '2026-12-20' }] }.
- * Numbers only, no names.
+ * Dollar certificates used at the chair before checkouts were read (or rung up
+ * without the Gift Certificate discount), entered by hand:
+ * { 'SBS-022': [{ amount: 50, at: '2026-12-20' }] }. Numbers only, no names.
  */
 export const SHOP_USES = {};
+
+/** Checkouts where Sandy used this certificate (the Gift Certificate discount with its number). */
+async function chairUses(serial, store) {
+  return Object.values((await store.get('chair/' + serial, { type: 'json' }))?.uses || {});
+}
 
 /** What is left on a dollar certificate, leaving out the asker's own visit. */
 async function balanceOf(serial, value, { store, bookingId = '', idem = '', bookingLive, now }) {
   let left = Number(value) - (SHOP_USES[serial] || []).reduce((a, u) => a + Number(u.amount || 0), 0);
+  // What Sandy took off at checkouts (shopsales.mjs). A checkout for a visit booked
+  // online with the certificate stands in for that booking's share.
+  const chair = await chairUses(serial, store);
+  const settled = new Set(chair.map((u) => u.replaces).filter(Boolean));
+  for (const u of chair) left -= Number(u.amount || 0);
   const uses = (await store.get('redeemed/' + serial, { type: 'json' }))?.uses || {};
   for (const [key, u] of Object.entries(uses)) {
+    if (settled.has(key)) continue;
     if (await useCounts(key, u, { bookingId, idem, bookingLive, now })) left -= Number(u.amount || 0);
   }
   return Math.max(0, Math.round(left * 100) / 100);
@@ -140,7 +155,11 @@ export async function lookupCertificate(raw, { store, bookingId = '', idem = '',
     const base = { serial, kind: 'online', serviceId: r.serviceId, serviceName: r.serviceName, to: r.to, validThrough: r.validThrough };
     const until = isoDay(r.validThrough);
     if (until && until < shopToday(now())) return { ...base, status: 'expired' };
-    return { ...base, status: (await busy()) ? 'used' : 'valid' };
+    if (Number(r.value) > 0) {
+      const balance = await balanceOf(serial, r.value, { store, bookingId, idem, bookingLive, now });
+      return { ...base, serviceId: null, serviceName: '', value: Number(r.value), balance, status: balance > 0 ? 'valid' : 'spent' };
+    }
+    return { ...base, status: (await busy()) || (await chairUses(serial, store)).length ? 'used' : 'valid' };
   }
 
   const p = PRINTED(Number(serial.slice(4)));
@@ -158,15 +177,16 @@ export async function lookupCertificate(raw, { store, bookingId = '', idem = '',
     Object.assign(base, { recorded: true, serviceId: p.serviceId || sold.serviceId,
       serviceName: p.serviceId ? base.serviceName : (sold.serviceName || ''), ...(sold.to ? { to: sold.to } : {}) });
   }
-  return { ...base, status: (await busy()) ? 'used' : 'valid' };
+  return { ...base, status: (await busy()) || (await chairUses(serial, store)).length ? 'used' : 'valid' };
 }
 
 const bad = (msg, extra = {}) => Object.assign(new Error(msg), { status: 400 }, extra);
 export const MSG = {
   unknown: "I can't find that certificate number. Please check it, or call or text me at (848) 230-5995",
-  used: 'That certificate is already booked for another visit. Please call or text me at (848) 230-5995',
+  used: 'That certificate has already been used, or is booked for another visit. Please call or text me at (848) 230-5995',
   expired: 'That certificate has expired. Please call or text me at (848) 230-5995 and I’ll sort it out',
   spent: 'That certificate has been used up, or what’s left is booked for another visit. Please call or text me at (848) 230-5995',
+  otherClient: 'That certificate is saved to another client. Please call or text me at (848) 230-5995',
 };
 
 /**
@@ -190,6 +210,58 @@ export async function matchCertificate(raw, services, opts = {}) {
   const chosen = String(opts.chosen || '');
   if (chosen && ids.includes(chosen)) return { cert, serviceId: chosen };
   throw bad('Which service is the certificate for?', { choose: ids, cert });
+}
+
+/* ------------------------------------------------------------------------
+ * Certificates saved to a client (15 Dec 2026).
+ *
+ * The first visit that uses a certificate, booked online or checked out at the
+ * chair, saves it to that client's Square profile. After that the booking page
+ * offers it to them (once their phone and email both match the profile), and
+ * Sandy can check it out without typing the number. Someone else can't book
+ * with it online. Using it is always the client's choice.
+ *   owner/SBS-022       -> { customerId, at, via }
+ *   client/<customerId> -> { serials: ['SBS-022', ...] }   oldest first
+ * ---------------------------------------------------------------------- */
+export async function ownerOf(serial, store) {
+  return (await store.get('owner/' + serial, { type: 'json' }))?.customerId || '';
+}
+export async function clientCertificates(customerId, store) {
+  return customerId ? (await store.get('client/' + customerId, { type: 'json' }))?.serials || [] : [];
+}
+/** Save the certificate to this client, unless it is already someone's. -> the owner */
+export async function linkCertificate(serial, customerId, { store, now = () => new Date(), via = '' } = {}) {
+  if (!serial || !customerId) return '';
+  const res = await store.setJSON('owner/' + serial, { customerId, at: now().toISOString(), via }, { onlyIfNew: true });
+  const owner = res && res.modified === false ? await ownerOf(serial, store) : customerId;
+  if (owner === customerId) await addToClient(serial, customerId, store);
+  return owner;
+}
+/** List the certificate on this client's profile too (it stays its owner's). */
+export async function addToClient(serial, customerId, store) {
+  const key = 'client/' + customerId;
+  for (let i = 0; i < 5; i++) {
+    const cur = await store.getWithMetadata(key, { type: 'json' });
+    const serials = cur?.data?.serials || [];
+    if (serials.includes(serial)) return;
+    const next = { serials: [...serials, serial] };
+    const r = cur ? await store.setJSON(key, next, { onlyIfMatch: cur.etag }) : await store.setJSON(key, next, { onlyIfNew: true });
+    if (!r || r.modified !== false) return;
+  }
+  throw new Error('could not save certificate ' + serial + ' to the client');
+}
+/**
+ * May this client book with the certificate online? Yes if it is theirs or no
+ * one's yet. If it is saved to another Square record, yes only when that record
+ * is plainly the same person (the same phone number, or the same email): one
+ * client can end up with two records, say a phone-only record from the shop and
+ * a newer one from booking with another number. -> 'own' | 'shared', or throws.
+ */
+export async function assertMayUse(serial, customerId, store, samePerson) {
+  const owner = await ownerOf(serial, store);
+  if (!owner || !customerId || owner === customerId) return 'own';
+  if (samePerson && await samePerson(owner)) return 'shared';
+  throw bad(MSG.otherClient);
 }
 
 /** Hold the certificate for a booking about to be made. Fails if another booking holds it. */
@@ -261,11 +333,14 @@ const usd = (n) => '$' + (Math.round(Number(n) * 100) / 100).toFixed(2).replace(
 export const valueCovers = (value, total) => Math.max(0, Math.min(Number(value) || 0, Number(total) || 0));
 export function giftNoteLine({ cert, serviceId, serviceName, price }) {
   // A dollar certificate: `price` is this visit's share of it.
-  if (cert.value) return `${GIFT_MARK} ${cert.serial}: ${usd(price)} off this visit. From a ${usd(cert.value)} certificate; take it off the total and charge only the rest. [gift value ${price}]`;
+  // A dollar certificate: how to check it out, so the website takes off what was
+  // actually used (shopsales.mjs). The Zapier emails read this note back too.
+  const howTo = `At checkout: Gift Certificate discount, and ${cert.serial} in the item's note.`;
+  if (cert.value) return `${GIFT_MARK} ${cert.serial}: ${usd(price)} off this visit. From a ${usd(cert.value)} certificate; take it off the total and charge only the rest (a first responder discount comes off first). ${howTo} [gift value ${price}]`;
   const amount = usd(price);
   return `${GIFT_MARK} ${cert.serial}: covers ${serviceName} (${amount}). Don't charge for it.` +
     (cert.kind === 'printed' && !cert.recorded ? ' Printed certificate: check the number against your records.' : '') +
-    ` [gift ${serviceId}]`;
+    ` [gift ${serviceId}]`;   // wording fixed: the booking emails in Zapier read it back
 }
 /**
  * { serial, serviceName, price, serviceId, printed } from a booking's note, or null.

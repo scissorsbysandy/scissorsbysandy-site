@@ -1,7 +1,7 @@
 /**
  * Gift certificates, bought on the website.
  *
- *   POST /api/gift {action:'buy', service, to, firstName, lastName, email, phone, message}
+ *   POST /api/gift {action:'buy', service | amount (whole dollars), to, firstName, lastName, email, phone, message}
  *        -> { url }        Square's checkout page; the gift page sends the buyer there
  *   POST /api/gift {action:'status', ref}
  *        -> { paid, service, to, firstName }   the page asks this when the buyer comes back

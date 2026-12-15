@@ -90,7 +90,7 @@ check('nonsense is not a number', normalizeSerial('') === '' && normalizeSerial(
   const bookingLive = async (id) => live.has(id);
   await reserve('SBS-W001', { store, serviceId: EXEC, idem: 'K1', bookingLive });
   const again = await throwsWith(() => reserve('SBS-W001', { store, serviceId: EXEC, idem: 'K2', bookingLive }));
-  check('a second booking cannot hold it while the first is being made', again && /already booked/.test(again.message));
+  check('a second booking cannot hold it while the first is being made', again && /already been used, or is booked/.test(again.message));
   check('the same booking request, retried, still can', !(await throwsWith(() => reserve('SBS-W001', { store, serviceId: EXEC, idem: 'K1', bookingLive }))));
   await attach('SBS-W001', 'BK1', { store, serviceId: EXEC, idem: 'K1' }); live.add('BK1');
   check('once booked it shows as used to others', (await lookupCertificate('SBS-W001', { store, bookingLive })).status === 'used');
@@ -136,7 +136,7 @@ check('nonsense is not a number', normalizeSerial('') === '' && normalizeSerial(
   const m = await matchCertificate('SBS-022', [SIG, EAR], { store });
   check('...needs no service picked', m.value === 100 && m.serviceId === null);
   const line = giftNoteLine({ cert: c, serviceId: null, serviceName: '', price: 50 });
-  check('...and tells Sandy what this visit takes off', line === "GIFT CERTIFICATE SBS-022: $50 off this visit. From a $100 certificate; take it off the total and charge only the rest. [gift value 50]", line);
+  check('...and tells Sandy what this visit takes off', line === "GIFT CERTIFICATE SBS-022: $50 off this visit. From a $100 certificate; take it off the total and charge only the rest (a first responder discount comes off first). At checkout: Gift Certificate discount, and SBS-022 in the item's note. [gift value 50]", line);
   const back = giftFromNote('Booked on scissorsbysandy.com\n' + line);
   check('...which reads back as this visit’s share', back && back.serial === 'SBS-022' && back.value === 50 && back.serviceId === null, JSON.stringify(back));
   check('it pays at most the visit', valueCovers(100, 70) === 70 && valueCovers(100, 120) === 100);
@@ -217,7 +217,7 @@ check('nonsense is not a number', normalizeSerial('') === '' && normalizeSerial(
   check('the certificate is held for that booking', (await store.get('redeemed/SBS-W001'))?.bookingId === bk.id);
 
   const r2 = await call({ ...who, services: [EXEC], startAt: future, idempotencyKey: 'IDEM-2', giftCert: 'SBS-W001' });
-  check('the same certificate cannot book a second visit', r2.status === 400 && /already booked/.test(r2.body.error), JSON.stringify(r2));
+  check('the same certificate cannot book a second visit', r2.status === 400 && /already been used, or is booked/.test(r2.body.error), JSON.stringify(r2));
   check('...and nothing was booked for it', created.length === 1);
 
   const r3 = await call({ ...who, services: [SIG], startAt: future, idempotencyKey: 'IDEM-3', giftCert: 'SBS-002' });
@@ -288,7 +288,7 @@ check('nonsense is not a number', normalizeSerial('') === '' && normalizeSerial(
   const c3 = await g({ action: 'check', serial: 'SBS-030', services: [SIG, EAR], chosen: EAR });
   check('...then gets it', c3.status === 200 && c3.body.printed === true && c3.body.price === 20, JSON.stringify(c3));
   const c4 = await g({ action: 'check', serial: 'SBS-W001', services: [EXEC] });
-  check('a certificate already booked is reported', c4.status === 400 && /already booked/.test(c4.body.error), JSON.stringify(c4));
+  check('a certificate already booked is reported', c4.status === 400 && /already been used, or is booked/.test(c4.body.error), JSON.stringify(c4));
   const c6 = await g({ action: 'check', serial: 'SBS-022', services: [SIG, EAR] });
   check('the page is told a $100 certificate pays $70 of a $70 visit', c6.status === 200 && c6.body.value === 100 && c6.body.balance === 100 && c6.body.price === 70 && c6.body.serviceId === null, JSON.stringify(c6));
   const c5 = await g({ action: 'check', serial: 'SBS-W005', services: [] });

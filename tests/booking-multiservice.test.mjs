@@ -31,7 +31,7 @@ await page.route('**/api/square*', async route=>{
   const req=route.request();
   const J=(o)=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(o)});
   if(req.method()==='GET'){ gets.push(req.url()); return J({slots:SLOTS}) }
-  posts.push(JSON.parse(req.postData()||'{}'));
+  {const b=JSON.parse(req.postData()||'{}'); if(b.action==='mygifts') return route.fulfill({status:200,contentType:'application/json',body:'{"gifts":[]}'}); posts.push(b);}
   return J({booking:{id:'BK_NEW',status:'ACCEPTED'}});
 });
 await page.goto(PAGE); await page.waitForTimeout(400);

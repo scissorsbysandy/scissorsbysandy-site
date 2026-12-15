@@ -8,7 +8,8 @@
  * bought online matches the ones Sandy hands out at the shop. The one change:
  * the name is set in a script face.
  *
- *   renderCertificate({ serviceName, to, serial, validThrough, validLine }) -> PNG Buffer (1933 x 1195, 300 dpi)
+ *   renderCertificate({ serviceName, to, serial, validThrough, validLine, value }) -> PNG Buffer (1933 x 1195, 300 dpi)
+ *   value: a dollar certificate's amount, printed on the ribbon instead of a service
  *   (validLine replaces "Valid through <date>", for the website's sample pictures)
  *   certificatePdf(png) -> PDF Buffer at the true trim size, 6.44 x 3.98 in
  */
@@ -110,14 +111,15 @@ function ribbon(ctx, x0, x1, y0 = 506, y1 = 614, notch = 39) {
   ctx.fillStyle = g; ctx.fill();
 }
 
-export async function renderCertificate({ serviceName, to, serial, validThrough, validLine }) {
+export async function renderCertificate({ serviceName, to, serial, validThrough, validLine, value }) {
   loadFonts();
   const base = await loadImage(path.join(ASSETS, 'base.png'));
   const cv = createCanvas(base.width, base.height);
   const ctx = cv.getContext('2d');
   ctx.drawImage(base, 0, 0);
 
-  const [ribbonText, subtitle] = certText(serviceName);
+  // A dollar certificate (15 Dec 2026): the amount on the ribbon.
+  const [ribbonText, subtitle] = Number(value) > 0 ? [`$${Number(value).toLocaleString('en-US')}`, 'Toward any haircut, shave or treatment'] : certText(serviceName);
   // ribbon + service (15 pt serif bold, navy)
   const RP = 62, RT = 7.08;
   ribbon(ctx, COL_L - 53, COL_L + Math.round(inkWidth(ctx, ribbonText, 'serifb', RP, RT)) + 56);
