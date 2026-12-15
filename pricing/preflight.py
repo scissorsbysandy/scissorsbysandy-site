@@ -554,7 +554,7 @@ for x in sp_: bad(x)
 if not sp_: ok("fonts self-hosted and preloaded, analytics deferred, nothing render-blocking on any page")
 
 # 17d. weight budgets for what a phone actually downloads on the first screen
-BUDGET={'barber-pole.webp':40,'barber-pole-sm.webp':22,'sbs-emblem.webp':16,'sandy-mordan.webp':32,
+BUDGET={'barber-pole.webp':40,'gift-certificate-amount.webp':60,'barber-pole-sm.webp':22,'sbs-emblem.webp':16,'sandy-mordan.webp':32,
         'og-image.jpg':150,'favicon-32.png':4,'fonts/cormorant-garamond-latin.woff2':45,'fonts/jost-latin.woff2':32,
         'gift-certificate-majesty.webp':60,'gift-certificate-executive.webp':60,'gift-certificate-sovereign.webp':60,
         'gift-video-poster.webp':50}
@@ -904,8 +904,13 @@ else:
     gam=re.search(r'<input[^>]*id="gAmt"[^>]*>',gp)
     if not gam or f'min="{gmin.group(1)}"' not in gam.group(0) or f'max="{gmax.group(1)}"' not in gam.group(0): gf.append("gift page amount box limits differ from gift.mjs")
 gtxt_p=norm(re.sub(r'<(script|style)[^>]*>.*?</\1>','',gp.replace(gdol.group(0),'') if gdol else gp,flags=re.S))
-for amt in re.findall(r'\$(\d+)',gtxt_p):
-    if int(amt) not in {s['price'] for s in svc}: gf.append(f"gift page quotes ${amt}, which is not a price in prices.json")
+# A figure on the page is a service price, or one of the dollar amounts sold (the
+# choices above, and the lowest and highest amount allowed).
+gok={s['price'] for s in svc}
+if gdol and gmin and gmax:
+    gok|={int(a) for a in re.findall(r'data-amount="(\d+)"',gdol.group(1))}|{int(gmin.group(1)),int(gmax.group(1))}
+for amt in re.findall(r'\$(\d[\d,]*)',gtxt_p):
+    if int(amt.replace(',','')) not in gok: gf.append(f"gift page quotes ${amt}, which is neither a price in prices.json nor a gift amount sold")
 # Added 2026-11-11 at Luis's request: the gift page is in the menu of every page
 # (on the homepage the menu's "Gift Certificates" goes to the homepage gift section).
 for nm_,pg_,_ in every[1:]:

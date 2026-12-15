@@ -197,12 +197,12 @@ YT_UPLOADED = "2026-11-06T13:31:23Z"
 GIFT = dict(
     slug='gift-certificates',
     title="Barber Gift Certificates, Old Bridge NJ | Scissors by Sandy",
-    desc="A haircut or hot towel shave as a gift. Barber gift certificates for any service, bought online or by call or text, ready to print or forward. Old Bridge, NJ.",
+    desc="A haircut or hot towel shave as a gift, or a dollar amount toward any service. Bought online or by call or text, ready to print or forward. Old Bridge, NJ.",
     h1="Gift Certificates", where="Old Bridge, NJ",
-    tag="Made out for the service you choose",
-    intro="A haircut or a hot towel shave is a gift that gets used. I make each certificate for the service you choose, with their name on it, ready to print or forward.",
+    tag="For a service or a dollar amount",
+    intro="A haircut or a hot towel shave is a gift that gets used. I make each certificate for the service you choose, or for a dollar amount they can put toward anything on my menu, with their name on it, ready to print or forward.",
     steps=[
-        ("Choose the service", "Any service on my menu, or a package. Not sure? Choose a dollar amount they can put toward anything, or tell me who it's for and I'll help you pick."),
+        ("Choose a service or an amount", "Any service on my menu or a package, or a dollar amount from $20 to $1,000 they can put toward anything. Not sure? Tell me who it's for and I'll help you pick."),
         ("Buy it here, or call or text me", "Pay online on this page and give me the name to put on it. Or call or text (848) 230-5995."),
         ("Print it or forward it", "Bought here, it comes to your email the moment you pay, made out and ready to print or forward. Printed certificates are also ready at the shop."),
         ("They book when they're ready", "Online at scissorsbysandy.com, or by call or text. It's valid for two years from purchase."),
@@ -427,8 +427,8 @@ EXTRA_CSS = """
   #more{background:var(--cream);border-top:5px solid var(--gold-deep)}
   /* gift certificates page */
   .cert-hero{max-width:760px;margin:0 auto}
-  .cert-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.6rem;max-width:900px;margin:2.2rem auto 0}
-  @media (max-width:700px){ .cert-pair{grid-template-columns:1fr;max-width:520px} }
+  .cert-pair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6rem;max-width:1140px;margin:2.2rem auto 0}
+  @media (max-width:900px){ .cert-pair{grid-template-columns:1fr;max-width:520px} }
   .cert-hero img,.cert-pair img{display:block;width:100%;height:auto;border-radius:3px;box-shadow:0 12px 32px rgba(14,26,38,.30)}
   .cert-hero figcaption,.cert-pair figcaption{text-align:center;margin-top:.9rem;font-size:.92rem;color:var(--ink-soft)}
   .cert-note{max-width:60ch;margin:2.4rem auto 0;text-align:center;font-family:var(--serif);font-style:italic;font-size:1.1rem;color:var(--ink-soft)}
@@ -814,7 +814,7 @@ def build():
 <main id="main">
 <section id="certificate">
   <h2 class="sec-head">The Certificate</h2>
-  <p class="sec-sub">One service, one name</p>
+  <p class="sec-sub">A service or an amount, with their name on it</p>
   <figure class="cert-hero">
     <img src="/gift-certificate-majesty.webp?v=2" alt="Scissors by Sandy gift certificate for The Majesty Hot Towel Shave, made out to The Groom" width="1200" height="742" decoding="async">
     <figcaption>The Majesty Hot Towel Shave. Printed certificates like this one are ready at the shop.</figcaption>
@@ -828,8 +828,12 @@ def build():
       <img src="/gift-certificate-sovereign.webp?v=2" alt="Gift certificate for The Sovereign cut and shave package, made out to Grandpa" width="1200" height="742" loading="lazy" decoding="async">
       <figcaption>The Sovereign, a cut and shave package, made out to Grandpa.</figcaption>
     </figure>
+    <figure>
+      <img src="/gift-certificate-amount.webp" alt="Gift certificate for $100 toward any haircut, shave or treatment, made out to My Brother" width="1200" height="742" loading="lazy" decoding="async">
+      <figcaption>$100 toward anything on my menu, made out to My Brother.</figcaption>
+    </figure>
   </div>
-  <p class="cert-note">These are samples. Yours carries its own number, the name you give me, and the service you choose. The price is never printed on it. Not sure which service? Choose a dollar amount instead, and they can put it toward anything on my menu.</p>
+  <p class="cert-note">These are samples. Yours carries its own number, the name you give me, and the service or amount you choose. A certificate for a service never shows the price. Not sure which service? Choose a dollar amount, and they can put it toward anything on my menu.</p>
 </section>
 
 <section id="buy">
