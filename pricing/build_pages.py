@@ -202,7 +202,7 @@ GIFT = dict(
     tag="Made out for the service you choose",
     intro="A haircut or a hot towel shave is a gift that gets used. I make each certificate for the service you choose, with their name on it, ready to print or forward.",
     steps=[
-        ("Choose the service", "Any service on my menu, or a package. Not sure? Tell me who it's for and I'll help you pick."),
+        ("Choose the service", "Any service on my menu, or a package. Not sure? Choose a dollar amount they can put toward anything, or tell me who it's for and I'll help you pick."),
         ("Buy it here, or call or text me", "Pay online on this page and give me the name to put on it. Or call or text (848) 230-5995."),
         ("Print it or forward it", "Bought here, it comes to your email the moment you pay, made out and ready to print or forward. Printed certificates are also ready at the shop."),
         ("They book when they're ready", "Online at scissorsbysandy.com, or by call or text. It's valid for two years from purchase."),
@@ -217,11 +217,11 @@ GIFT = dict(
     ],
     quotes=["Jon D."],
     faq=[
-      ("Can I give any service?", "Yes. Each certificate is made out for one service from my menu, or a package, with the name of the person you're giving it to."),
+      ("Can I give any service?", "Yes. A certificate can be made out for one service from my menu or a package, or for a dollar amount they can put toward anything, with the name of the person you're giving it to. If a visit costs less than the amount, the rest stays on the certificate for next time."),
       ("How do I get one?", "Buy it right here on this page and it comes to your email the moment you pay, made out with their name and ready to print or to forward. Or call or text me at (848) 230-5995. Printed certificates are also ready at the shop."),
       ("How do I pay?", "Online on this page, by card, Apple Pay or Google Pay. If you'd rather pay in person, call or text me and pick it up at the shop."),
       ("How long is it valid?", "Two years from the purchase date."),
-      ("Is the price printed on it?", "No. The certificate names the service, never the price."),
+      ("Is the price printed on it?", "No. A certificate for a service names the service, never the price. One for a dollar amount shows the amount, since that's what they have to spend."),
       ("Can I order several, for a team or for clients?", "Yes. Buy each one here, or tell me how many you need and who they're for, and I'll prepare each one with its own name."),
       ("How do they book?", "Online at scissorsbysandy.com, or by call or text to (848) 230-5995, whenever they're ready."),
     ],
@@ -236,11 +236,25 @@ GIFT_JS = """  <script>
     if (!f) return;
     var esc = function (t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
     var EMAIL = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/;
-    function total() {
-      var o = sel.options[sel.selectedIndex];
-      $('gTotal').innerHTML = o && o.value ? '<b>' + esc(o.getAttribute('data-name')) + '</b><span>$' + esc(o.getAttribute('data-price')) + '</span>' : '';
+    // A dollar certificate (15 Dec 2026): an amount instead of a service.
+    var amtField = $('gAmtField'), amt = $('gAmt');
+    function amount() {
+      var o = sel.options[sel.selectedIndex], a = o && o.getAttribute('data-amount');
+      if (!a) return 0;
+      if (a === 'other') { var n = Number(amt.value); return amt.value !== '' && Number.isInteger(n) ? n : NaN; }
+      return Number(a);
     }
-    sel.addEventListener('change', total);
+    var money = function (n) { return '$' + Number(n).toLocaleString('en-US'); };
+    function total() {
+      var o = sel.options[sel.selectedIndex], a = o && o.getAttribute('data-amount');
+      amtField.classList.toggle('hidden', a !== 'other');
+      var n = amount();
+      $('gTotal').innerHTML = a
+        ? (n >= 20 && n <= 1000 ? '<b>Gift certificate, toward any service</b><span>' + esc(money(n)) + '</span>' : '')
+        : o && o.value ? '<b>' + esc(o.getAttribute('data-name')) + '</b><span>$' + esc(o.getAttribute('data-price')) + '</span>' : '';
+    }
+    sel.addEventListener('change', function () { total(); if (sel.options[sel.selectedIndex].getAttribute('data-amount') === 'other') amt.focus(); });
+    amt.addEventListener('input', total);
     // A link like /gift-certificates/?service=majesty#buy picks the service.
     var want = new URLSearchParams(location.search).get('service');
     if (want) for (var i = 0; i < sel.options.length; i++) if (sel.options[i].getAttribute('data-slug') === want) sel.selectedIndex = i;
@@ -251,7 +265,11 @@ GIFT_JS = """  <script>
       var d = { action: 'buy', service: sel.value, to: $('gTo').value.trim(), firstName: $('gFn').value.trim(),
         lastName: $('gLn').value.trim(), email: $('gEm').value.trim(), phone: $('gPh').value.trim(),
         message: $('gMsg').value.trim(), website: f.website.value };
-      if (!d.service) return err('Please choose a service.', sel);
+      var a = sel.options[sel.selectedIndex].getAttribute('data-amount');
+      if (a) {
+        d.service = ''; d.amount = amount();
+        if (!(d.amount >= 20 && d.amount <= 1000)) return err('Please choose an amount from $20 to $1,000, in whole dollars.', a === 'other' ? amt : sel);
+      } else if (!d.service) return err('Please choose a service or an amount.', sel);
       if (!d.to) return err('Please add the name to put on the certificate.', $('gTo'));
       if (!d.firstName) return err('Please add your name.', $('gFn'));
       if (!EMAIL.test(d.email)) return err('Please check your email address, so I can send you the certificate.', $('gEm'));
@@ -261,8 +279,8 @@ GIFT_JS = """  <script>
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (x) {
           if (!x.ok || !x.j.url) throw new Error(x.j.error || "I couldn't open the checkout just now. Please try again, or call or text me at (848) 230-5995.");
-          try { sessionStorage.setItem('sbs_gift', JSON.stringify({ ref: x.j.ref, to: d.to, firstName: d.firstName, service: o.getAttribute('data-name') })); } catch (_) {}
-          if (window.gtag) gtag('event', 'gift_checkout', { service: o.getAttribute('data-slug') });
+          try { sessionStorage.setItem('sbs_gift', JSON.stringify({ ref: x.j.ref, to: d.to, firstName: d.firstName, service: d.amount ? money(d.amount) + ' toward any service' : o.getAttribute('data-name') })); } catch (_) {}
+          if (window.gtag) gtag('event', 'gift_checkout', d.amount ? { service: 'amount', value: d.amount } : { service: o.getAttribute('data-slug') });
           location.href = x.j.url;
         })
         .catch(function (x) { err(x.message); b.disabled = false; b.textContent = 'Continue to Payment'; });
@@ -811,18 +829,30 @@ def build():
       <figcaption>The Sovereign, a cut and shave package, made out to Grandpa.</figcaption>
     </figure>
   </div>
-  <p class="cert-note">These are samples. Yours carries its own number, the name you give me, and the service you choose. The price is never printed on it.</p>
+  <p class="cert-note">These are samples. Yours carries its own number, the name you give me, and the service you choose. The price is never printed on it. Not sure which service? Choose a dollar amount instead, and they can put it toward anything on my menu.</p>
 </section>
 
 <section id="buy">
   <h2 class="sec-head">Buy Online</h2>
   <p class="sec-sub">Pay here, and it comes straight to your inbox</p>
   <form class="gift-form" id="giftForm" novalidate>
-    <div class="field"><label for="gService">Service</label>
+    <div class="field"><label for="gService">Service or amount</label>
       <select id="gService" name="service" required>
-        <option value="">Choose a service</option>
+        <option value="">Choose a service or an amount</option>
+        <optgroup label="A dollar amount, toward any service">
+          <option value="" data-amount="25">$25</option>
+          <option value="" data-amount="50">$50</option>
+          <option value="" data-amount="75">$75</option>
+          <option value="" data-amount="100">$100</option>
+          <option value="" data-amount="150">$150</option>
+          <option value="" data-amount="200">$200</option>
+          <option value="" data-amount="other">Another amount</option>
+        </optgroup>
 {gopts}
       </select></div>
+    <div class="field hidden" id="gAmtField"><label for="gAmt">Amount</label>
+      <input id="gAmt" name="amount" type="number" inputmode="numeric" min="20" max="1000" step="1" placeholder="Whole dollars, $20 to $1,000" aria-describedby="gAmtHint">
+      <div class="field-hint" id="gAmtHint">Good toward any service. If a visit costs less, the rest stays on the certificate for next time.</div></div>
     <div class="field"><label for="gTo">Name on the certificate</label>
       <input id="gTo" name="to" maxlength="40" autocomplete="off" placeholder="Dad, Grandpa, or his name" required></div>
     <div class="two">
@@ -1015,7 +1045,7 @@ def build():
          "- Woman-owned: yes",
          "- Parking: free, directly outside the suite",
          "- First responders: $5 off their total, every visit",
-         "- Gift certificates: made out for any service, bought online at /gift-certificates/ (emailed instantly) or by call or text, valid two years from purchase",
+         "- Gift certificates: made out for any service or for a dollar amount toward any service ($20 to $1,000), bought online at /gift-certificates/ (emailed instantly) or by call or text, valid two years from purchase",
          "- Areas served: Old Bridge, Matawan, Marlboro, Manalapan, Monroe Township, East Brunswick, Sayreville, Aberdeen and Parlin",
          "", "## Hours", ""]
     L += [f"- {text(x)}" for x in hours.split('<br>') if text(x)]

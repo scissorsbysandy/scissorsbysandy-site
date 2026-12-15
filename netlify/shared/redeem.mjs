@@ -22,6 +22,8 @@
  *                 see shopsales.mjs) is a balance: each visit uses what it
  *                 can of what is left ($50 today, $50 next time), and the
  *                 client pays the rest of a visit that costs more.
+ *                 One bought for a dollar amount (15 Dec 2026, `value` on the
+ *                 purchase) is a balance, the same as a printed dollar one.
  *   SBS-TEST-001  preview purchases only (they live in the preview store).
  *
  * Records, in the same store as the purchases:
@@ -140,6 +142,10 @@ export async function lookupCertificate(raw, { store, bookingId = '', idem = '',
     const base = { serial, kind: 'online', serviceId: r.serviceId, serviceName: r.serviceName, to: r.to, validThrough: r.validThrough };
     const until = isoDay(r.validThrough);
     if (until && until < shopToday(now())) return { ...base, status: 'expired' };
+    if (Number(r.value) > 0) {
+      const balance = await balanceOf(serial, r.value, { store, bookingId, idem, bookingLive, now });
+      return { ...base, serviceId: null, serviceName: '', value: Number(r.value), balance, status: balance > 0 ? 'valid' : 'spent' };
+    }
     return { ...base, status: (await busy()) ? 'used' : 'valid' };
   }
 

@@ -888,7 +888,23 @@ if re.search(r'supporting my small business|extraction|25\+|25 years|\b\d+\s+(Go
 if 'Reuzel' in gp: gf.append("gift page mentions Reuzel")
 ghh=re.search(r'<h3 class="visit-h">Hours</h3>\s*<p>(.*?)</p>',gp,re.S); hh0=re.search(r'<h3 class="visit-h">Hours</h3>\s*<p>(.*?)</p>',h,re.S)
 if not ghh or not hh0 or ghh.group(1)!=hh0.group(1): gf.append("gift page hours differ from the homepage")
-for amt in re.findall(r'\$(\d+)',gtxt):
+# Dollar-amount certificates (15 Dec 2026): the "A dollar amount" choices are gift
+# values, not service prices, so they are checked against the limits the gift
+# function enforces (netlify/shared/gift.mjs) instead of against prices.json.
+gdol=re.search(r'<optgroup label="A dollar amount, toward any service">(.*?)</optgroup>',gp,re.S)
+gsh=open(os.path.join(os.path.dirname(SITE),'netlify','shared','gift.mjs')).read()
+gmin=re.search(r'MIN_DOLLARS\s*=\s*(\d+)',gsh); gmax=re.search(r'MAX_DOLLARS\s*=\s*(\d+)',gsh)
+if not gdol or not gmin or not gmax: gf.append("gift page lost its dollar-amount choices, or gift.mjs lost MIN_DOLLARS/MAX_DOLLARS")
+else:
+    for o_ in re.findall(r'<option[^>]*data-amount="([^"]*)"[^>]*>([^<]*)</option>',gdol.group(1)):
+        if o_[0]=='other': continue
+        if not o_[0].isdigit() or not int(gmin.group(1))<=int(o_[0])<=int(gmax.group(1)) or o_[1].strip()!='$'+o_[0]:
+            gf.append(f"gift page dollar choice {o_} is outside ${gmin.group(1)} to ${gmax.group(1)} or mislabeled")
+    if not re.search(r'data-amount="other"',gdol.group(1)): gf.append("gift page lost the Another amount choice")
+    gam=re.search(r'<input[^>]*id="gAmt"[^>]*>',gp)
+    if not gam or f'min="{gmin.group(1)}"' not in gam.group(0) or f'max="{gmax.group(1)}"' not in gam.group(0): gf.append("gift page amount box limits differ from gift.mjs")
+gtxt_p=norm(re.sub(r'<(script|style)[^>]*>.*?</\1>','',gp.replace(gdol.group(0),'') if gdol else gp,flags=re.S))
+for amt in re.findall(r'\$(\d+)',gtxt_p):
     if int(amt) not in {s['price'] for s in svc}: gf.append(f"gift page quotes ${amt}, which is not a price in prices.json")
 # Added 2026-11-11 at Luis's request: the gift page is in the menu of every page
 # (on the homepage the menu's "Gift Certificates" goes to the homepage gift section).

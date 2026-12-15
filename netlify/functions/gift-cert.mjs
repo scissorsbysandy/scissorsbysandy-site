@@ -24,7 +24,7 @@ export default async (request, context) => {
   const r = await giftStore(context).get(ref, { type: 'json' });
   if (!r || !r.serial || r.certKey !== key) return notFound();
 
-  const png = await renderCertificate({ serviceName: r.serviceName, to: r.to, serial: r.serial, validThrough: r.validThrough });
+  const png = await renderCertificate({ serviceName: r.serviceName, to: r.to, serial: r.serial, validThrough: r.validThrough, value: r.value });
   const body = pdf ? await certificatePdf(png) : png;
   const file = `Scissors-by-Sandy-Gift-Certificate-${r.serial}.${pdf ? 'pdf' : 'png'}`;
   return new Response(body, {
