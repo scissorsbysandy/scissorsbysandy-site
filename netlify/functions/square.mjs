@@ -178,6 +178,49 @@ export async function availability(serviceIds, fromISO, toISO) {
 }
 
 /**
+ * Smart times (15 Dec 2026). Square offers every quarter hour a visit fits,
+ * so a client can pick a time that strands a hole too small to book: on 15 Dec
+ * a 5:00 booking left 35 dead minutes after a 4:25 finish. Square has no
+ * setting to stop it, so the website only offers start times that either sit
+ * right against the appointment (or opening or closing) before or after, or
+ * leave at least MIN_GAP minutes free on both sides. An empty day still shows
+ * the full spread of times; only the times that would strand a sliver go.
+ *
+ * Square's open times for one visit come in runs, one per free stretch of the
+ * day, a quarter hour apart: the first fits right after whatever comes before,
+ * the last ends right as the next thing starts. The first and last of a run are
+ * always kept, so a free stretch never disappears from the page.
+ */
+export const MIN_GAP_MIN = 45;
+export function smartSlots(starts, minGap = MIN_GAP_MIN, step = 15) {
+  const ts = [...new Set(starts.map(x => Date.parse(x)).filter(Number.isFinite))].sort((a, b) => a - b);
+  const byTime = new Map(starts.map(x => [Date.parse(x), x]));
+  const keep = [];
+  let i = 0;
+  while (i < ts.length) {
+    let j = i;
+    while (j + 1 < ts.length && ts[j + 1] - ts[j] === step * 60000) j++;
+    const a = ts[i], b = ts[j];
+    for (let k = i; k <= j; k++) {
+      const t = ts[k];
+      if (t === a || t === b || (t - a >= minGap * 60000 && b - t >= minGap * 60000)) keep.push(byTime.get(t));
+    }
+    i = j + 1;
+  }
+  return keep;
+}
+
+/**
+ * The times clients are offered, everywhere: the booking page and the
+ * waitlist's "a time opened up" emails, so an email never names a time the
+ * page then hides. Checking a time is still free at the moment of booking uses
+ * Square's full list (availability), which is the real test.
+ */
+export async function offeredTimes(serviceIds, fromISO, toISO) {
+  return smartSlots(await availability(serviceIds, fromISO, toISO));
+}
+
+/**
  * Phone numbers of everyone booked between two instants, wherever they booked
  * (the site, the Square app, a phone call Sandy typed in). The waitlist uses
  * it so someone who has since booked the day they were waiting for comes off
@@ -1103,7 +1146,8 @@ export default async (request, context) => {
       const from = url.searchParams.get('from');
       const to = url.searchParams.get('to');
       if (!services || !from || !to) return json(400, { error: 'services, from and to are all required' });
-      return json(200, { slots: await availability(asServices(services), from, to) });
+      // Smart times: never offer a time that strands an unbookable sliver.
+      return json(200, { slots: await offeredTimes(asServices(services), from, to) });
     }
 
     if (request.method === 'POST') {
