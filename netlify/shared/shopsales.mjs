@@ -125,6 +125,11 @@ export const LOGGED_BY_HAND = [
   // Sold at the shop, not rung up in Square; reported Dec 17 2026 (certificate dated 12-15).
   // SBS-024 has "$200.00" written in: a $200 balance, used over one or more visits.
   { serial: 'SBS-024', value: 200, orderId: null, soldAt: '2026-12-15T12:00:00.000Z', price: null },
+  // Rung up in Square Dec 17 2026 with no number in the note; reported the same day.
+  // SBS-025 is The Diplomat (Gift Certificate, The Diplomat, $80).
+  { serial: 'SBS-025', serviceId: 'KT26RM2NE7CHNEZ6YSCPEAG3', orderId: 'ZClIdDl3AwgUiSqDfUYg6E7L1RbZY', soldAt: '2026-12-17T18:44:39.826Z', price: 8000 },
+  // SBS-026 has "$100.00" written in: a $100 balance (rung up as 2 x Gift Certificate, The Signature).
+  { serial: 'SBS-026', value: 100, orderId: 'LhCRde4BX0VQeYr7bCeVrv8rJAaZY', soldAt: '2026-12-17T18:47:42.431Z', price: 10000 },
 ];
 
 /** Write down the certificates above if they are not on record yet. -> [...serials written] */
