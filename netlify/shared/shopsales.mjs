@@ -122,6 +122,9 @@ export const LOGGED_BY_HAND = [
   { serial: 'SBS-023', serviceId: 'GJZNO47N4FAIDXOYDBFGN46I', orderId: null, soldAt: '2026-12-11T12:00:00.000Z', price: null },
   // Same day: SBS-022 has "$100.00" written in, not a service: a $100 balance, used over one or more visits.
   { serial: 'SBS-022', value: 100, orderId: null, soldAt: '2026-12-11T12:00:00.000Z', price: null },
+  // Sold at the shop, not rung up in Square; reported Dec 17 2026 (certificate dated 12-15).
+  // SBS-024 has "$200.00" written in: a $200 balance, used over one or more visits.
+  { serial: 'SBS-024', value: 200, orderId: null, soldAt: '2026-12-15T12:00:00.000Z', price: null },
 ];
 
 /** Write down the certificates above if they are not on record yet. -> [...serials written] */
