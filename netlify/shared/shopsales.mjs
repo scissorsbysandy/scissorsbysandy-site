@@ -43,6 +43,15 @@ export const GIFT_FOR = {
   PAUG5HKUUOA3IM3N3Z5TTOME: 'IMA7CYOPBBT3SEAGSN6KIYBA', // Grey Blending
 };
 
+/**
+ * The "Dollar Amount" choice of the Gift Certificate item (18 Dec 2026): a printed
+ * certificate written out for a value instead of a service. Sandy types the
+ * amount at the register; that price becomes the certificate's balance.
+ */
+export const GIFT_VALUE = 'DQQTWAFBBOMKW3EA7FIZ2BZM';
+/** Is this sale line one of the Gift Certificate item's choices? */
+export const isGiftLine = (li) => !!GIFT_FOR[li?.catalog_object_id] || li?.catalog_object_id === GIFT_VALUE;
+
 const isPrinted = (serial) => /^SBS-\d{3}$/.test(serial) && !!PRINTED(Number(serial.slice(4)));
 
 /**
@@ -81,7 +90,7 @@ async function paymentNotes(square, order) {
  * -> { serials: [...recorded], unnumbered: n }
  */
 export async function recordOrder(order, { square, store, serviceName }) {
-  const lines = (order.line_items || []).filter((li) => GIFT_FOR[li.catalog_object_id]);
+  const lines = (order.line_items || []).filter(isGiftLine);
   const out = { serials: [], unnumbered: 0 };
   if (!lines.length) return out;
   const fallback = lines.length === 1 ? (await paymentNotes(square, order)).join(' ') : '';
@@ -89,17 +98,23 @@ export async function recordOrder(order, { square, store, serviceName }) {
     const qty = Math.max(1, Math.round(Number(li.quantity) || 1));
     let note = readNote(li.note);
     if (!note.serials.length && fallback) note = readNote(fallback);
-    const soldService = GIFT_FOR[li.catalog_object_id];
+    const soldService = GIFT_FOR[li.catalog_object_id] || null;
+    // Sold as the Dollar Amount choice: the price typed in is the certificate's value.
+    const cents = Number(li.base_price_money?.amount);
+    const value = li.catalog_object_id === GIFT_VALUE && cents > 0 ? Math.round(cents) / 100 : 0;
     for (let i = 0; i < qty; i++) {
       const serial = note.serials[i];
       if (!serial) { out.unnumbered++; continue; }
       // A pre-printed certificate (The Majesty, The Executive) is for what it says on it.
       const fixed = PRINTED(Number(serial.slice(4))).serviceId;
       const serviceId = fixed || soldService;
+      if (!serviceId && !value) { out.unnumbered++; continue; }
       const rec = {
-        serial, serviceId, serviceName: await serviceName(serviceId), to: note.serials.length === 1 ? note.to : '',
+        serial, serviceId, serviceName: serviceId ? await serviceName(serviceId) : '', to: note.serials.length === 1 ? note.to : '',
         orderId: order.id, soldAt: order.closed_at || order.created_at, price: li.base_price_money?.amount ?? null,
-        ...(fixed && fixed !== soldService ? { rungUpAs: soldService } : {}),
+        ...(value && !fixed ? { value } : {}),
+        ...(fixed && soldService && fixed !== soldService ? { rungUpAs: soldService } : {}),
+        ...(fixed && value ? { rungUpAs: 'dollar amount' } : {}),
       };
       const res = await store.setJSON('printed/' + serial, rec, { onlyIfNew: true });
       if (!res || res.modified !== false) out.serials.push(serial);
@@ -334,7 +349,7 @@ export async function sweepShopSales({ square, store, locationId, now = () => ne
           }
         } catch (err) { console.error('certificate use not recorded:', order.id, err.message); }
       }
-      if (!(order.line_items || []).some((li) => GIFT_FOR[li.catalog_object_id])) continue;
+      if (!(order.line_items || []).some(isGiftLine)) continue;
       const key = 'shopsale/' + order.id;
       if (await store.get(key, { type: 'json' })) continue;
       report.orders++;

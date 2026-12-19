@@ -2,7 +2,7 @@
 // in Square with the number in the note; the website then knows the certificate.
 // Invented names, numbers and orders.
 process.env.SQUARE_ACCESS_TOKEN = 'test-token-not-real';
-import { readNote, recordOrder, sweepShopSales, logByHand, GIFT_FOR } from '../netlify/shared/shopsales.mjs';
+import { readNote, recordOrder, sweepShopSales, logByHand, GIFT_FOR, GIFT_VALUE } from '../netlify/shared/shopsales.mjs';
 import { lookupCertificate, matchCertificate, giftNoteLine } from '../netlify/shared/redeem.mjs';
 
 let bad = 0;
@@ -132,6 +132,37 @@ line = giftNoteLine({ cert: c, serviceId: c.serviceId, serviceName: c.serviceNam
 check('booking with SBS-023 covers The Gentleman, no check needed', c.recorded && c.serviceId === 'GJZNO47N4FAIDXOYDBFGN46I' && !/check the number/.test(line), line);
 c = await lookupCertificate('SBS-022', { store: s2 });
 check('SBS-022 is on record as $100 off the visit, no name', c.recorded && c.value === 100 && c.serviceId === null && !(await s2.get('printed/SBS-022')).to, JSON.stringify(c));
+
+// ---- sold for a dollar amount (Dollar Amount choice, 18 Dec 2026) ----
+{
+  const st = memoryStore();
+  let o = await recordOrder({ id: 'ORDV1', closed_at: '2026-12-19T15:00:00Z', line_items: [
+    { catalog_object_id: GIFT_VALUE, quantity: '1', note: 'SBS-042 Sam Example', base_price_money: { amount: 15000 } },
+  ] }, { square: async () => ({}), store: st, serviceName });
+  const rv = await st.get('printed/SBS-042');
+  check('a Dollar Amount sale is written down as a $150 balance with no service', o.serials.join() === 'SBS-042' && rv.serviceId === null && rv.value === 150 && rv.to === 'Sam Example' && rv.price === 15000, JSON.stringify(rv));
+  let cv = await lookupCertificate('SBS-042', { store: st });
+  check('...and booking with it offers $150 off, no check needed', cv.status === 'valid' && cv.recorded && cv.value === 150 && cv.balance === 150 && cv.serviceId === null, JSON.stringify(cv));
+  o = await recordOrder({ id: 'ORDV2', line_items: [
+    { catalog_object_id: GIFT_VALUE, quantity: '2', note: 'SBS-043 SBS-044', base_price_money: { amount: 5000 } },
+  ] }, { square: async () => ({}), store: st, serviceName });
+  check('two $50 certificates on one line are each $50', o.serials.join() === 'SBS-043,SBS-044' && (await st.get('printed/SBS-043')).value === 50 && (await st.get('printed/SBS-044')).value === 50);
+  o = await recordOrder({ id: 'ORDV3', line_items: [
+    { catalog_object_id: GIFT_VALUE, quantity: '1', note: 'SBS-007', base_price_money: { amount: 7500 } },
+  ] }, { square: async () => ({}), store: st, serviceName });
+  const r7 = await st.get('printed/SBS-007');
+  check('a pre-printed Majesty rung up as a dollar amount stays The Majesty', r7.serviceId === MAJ && !r7.value && r7.rungUpAs === 'dollar amount', JSON.stringify(r7));
+  o = await recordOrder({ id: 'ORDV4', line_items: [{ catalog_object_id: GIFT_VALUE, quantity: '1', note: 'for my brother', base_price_money: { amount: 10000 } }] }, { square: async () => ({}), store: st, serviceName });
+  check('a Dollar Amount sale with no number is counted, nothing written', o.serials.length === 0 && o.unnumbered === 1);
+  o = await recordOrder({ id: 'ORDV5', line_items: [{ catalog_object_id: GIFT_VALUE, quantity: '1', note: 'SBS-045', base_price_money: { amount: 0 } }] }, { square: async () => ({}), store: st, serviceName });
+  check('a $0 Dollar Amount sale is not written as a certificate', o.serials.length === 0 && !(await st.get('printed/SBS-045')));
+  const sq = async (path) => {
+    if (path === '/v2/orders/search') return { orders: [{ id: 'ORDV6', state: 'COMPLETED', closed_at: '2026-12-19T16:00:00Z', line_items: [{ catalog_object_id: GIFT_VALUE, quantity: '1', note: 'SBS-046 Jo', base_price_money: { amount: 20000 } }] }] };
+    return {};
+  };
+  const rep = await sweepShopSales({ square: sq, store: st, locationId: 'L', serviceName, now: () => new Date('2026-12-19T17:00:00Z') });
+  check('the 10-minute sweep picks up a Dollar Amount sale', rep.recorded.includes('SBS-046') && (await st.get('printed/SBS-046')).value === 200, JSON.stringify(rep));
+}
 
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);
