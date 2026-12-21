@@ -113,10 +113,10 @@ PAGES = [
   ),
   dict(
     slug='hot-towel-shaves', guide_sub='A quick guide', nav='Shaves',
-    title="Hot Towel Shaves in Old Bridge, NJ | Scissors by Sandy",
+    title="Hot Towel & Straight Razor Shaves in Old Bridge, NJ",
     desc="Traditional straight razor hot towel shaves and beard shaping in a private one-chair barber suite in Old Bridge, NJ. The Royal, The Majesty and The Statesman.",
-    h1="Hot Towel Shaves", where="Old Bridge, NJ",
-    tag="Straight razor · Warm towels · Beard shaping",
+    h1="Hot Towel & Straight Razor Shaves", where="Old Bridge, NJ",
+    tag="The Majesty · The Royal · The Statesman",
     intro="A real hot towel shave needs time, and in my suite there's nobody waiting behind you. Warm towels soften the beard, the straight razor does the rest, and you walk out feeling better than when you came in.",
     groups=[("Shaves & Beard", ['majesty','royal','statesman'], None),
             ("Pair It With a Cut", ['sovereign','regent','ambassador','officer','gentleman'], None)],
@@ -185,6 +185,39 @@ PAGES = [
       ("Is there a deposit?", "Only for The Wedding Party, which is held with a 50% deposit, refundable up to 7 days before the date. The Groom and The Groomsmen need no deposit."),
     ],
     more=['haircuts', 'kids-haircuts', 'hot-towel-shaves', 'facials-and-treatments'],
+  ),
+  # Sandy's own page (21 Dec 2026). No priced menu: 'about' swaps the services
+  # section for her story, and keeps the page out of the top menu (the footer and
+  # the homepage's Meet Sandy section link to it).
+  dict(
+    slug='meet-sandy', guide_sub='What to expect', nav='Meet Sandy', about=True,
+    title="Female Barber in Old Bridge, NJ | Scissors by Sandy",
+    desc="Meet Sandy Mordan, a female master barber with her own one-chair suite in Old Bridge, NJ. Haircuts, fades and straight razor shaves. Se habla español.",
+    h1="Female Barber", where="Old Bridge, NJ",
+    tag="Master barber · Woman-owned · Se habla español",
+    intro="I'm Sandy Mordan, and this is my own suite at The Shoppes at Old Bridge. It's one chair, so from the wash to the last look in the mirror, you're with me.",
+    bio=[
+      "I've been behind the chair for more than 25 years, in some of the finest barbershops across North and Central New Jersey. Some of my clients have been with me for nearly ten years, and some for nearly fifteen.",
+      "In the summer of 2026 I opened a place of my own. It's just me here, and I like it that way. I get to look at how your hair grows, hear what you want, and take my time getting it right.",
+      "If you've been looking for a female barber, come sit with me. Not sure what to ask for? Tell me how you wear your hair and we'll work it out together. Y sí, hablo español.",
+    ],
+    groups=[],
+    guide_pics=[('barber-shears-scissor-cut-old-bridge-nj', 960, "Sandy's haircutting shears laid out on a navy towel in her suite"),
+                ('female-barber-straight-razor-shave-old-bridge-nj', 800, "Sandy, a female master barber, giving a straight razor shave in her suite in Old Bridge, NJ"),
+                ('barber-chair-private-suite-old-bridge-nj', 960, "The one barber chair in Sandy's private suite")],
+    guide=("In My Chair", [
+        ("Your haircut", "It starts with a wash and a real conversation about what you want. Scissors only, clippers and shears, a skin fade or a crew cut, all cut by me."),
+        ("Your shave", "Warm towels first, then a traditional straight razor. If you're keeping the beard, I'll shape it for you instead."),
+        ("Your time", "One chair and one client at a time. No waiting room, no line, and nobody hurrying us along."),
+    ]),
+    quotes=["Michael T.", "Boardwalk Runner", "Esdras V."],
+    faq=[
+      ("Will I have the same barber every time?", "Yes, me. It's one chair and I'm the only barber here, so there's no handing you off to anyone else."),
+      ("Do you do fades and straight razor shaves?", "I do both. The Fresh Fade is a clippers-only skin fade, and The Royal and The Majesty are traditional straight razor shaves with warm towels."),
+      ("Do you speak Spanish? ¿Habla español?", "Yes. Hablo español, so tell me what you want in whichever language is easiest for you. Sí, hablo español: dígame cómo quiere su corte."),
+      ("How do I book with you?", "Online any time, or call or text me at (848) 230-5995. I'm by appointment only, so the time you book is held for you."),
+    ],
+    more=['haircuts', 'hot-towel-shaves', 'kids-haircuts', 'facials-and-treatments'],
   ),
 ]
 # ---------------------------------------------------------------- gift certificates
@@ -330,6 +363,8 @@ BLURB = {'haircuts': "Scissor cuts, fades, crew cuts and kids' cuts, every one w
          'facials-and-treatments': "The 30-minute mini facial, scalp treatment and waxing.",
          'weddings': "A trial cut, a wedding-week visit and a day-before touch-up."}
 LABEL['gift-certificates'] = "Gift Certificates"
+LABEL['meet-sandy'] = "Meet Sandy"
+BLURB['meet-sandy'] = "The barber behind the chair."
 
 # ---------------------------------------------------------------- helpers
 
@@ -337,7 +372,7 @@ def nav_items(current=None):
     """The menu on every generated page: Home, each service page, Gifts, Visit.
     The page you are on is marked aria-current. One definition so the pages never differ.
     (The homepage menu is hand-written in site/index.html and links to its own sections.)"""
-    items = ([('/', 'Home')] + [(f"/{q['slug']}/", q['nav']) for q in PAGES]
+    items = ([('/', 'Home')] + [(f"/{q['slug']}/", q['nav']) for q in PAGES if not q.get('about')]
              + [('/gift-certificates/', 'Gifts'), ('/#visit', 'Visit')])
     # Booking leads the menu on every page.
     book = '    <li class="nav-book"><a href="/book.html" data-booksy>Book</a></li>\n'
@@ -407,6 +442,7 @@ EXTRA_CSS = """
   .page-intro{max-width:60ch;margin:0 auto 2.2rem;font-family:var(--serif);font-size:1.22rem;line-height:1.7;color:var(--cream)}
   .page-hero .cta-row{margin-top:.2rem}
   .guide{background:var(--cream);border-top:5px solid var(--gold-deep);border-bottom:5px solid var(--gold-deep)}
+  body.sub #meet{border-bottom:0}
   .guide-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1.6rem;max-width:1080px;margin:0 auto}
   .guide-grid div{background:#fff;border:1px solid rgba(162,126,60,.45);padding:1.5rem 1.4rem;min-width:0}
   .guide-grid h3{font-family:var(--serif);font-weight:600;font-size:1.2rem;letter-spacing:.06em;color:var(--ink);margin-bottom:.45rem}
@@ -557,6 +593,13 @@ def build():
                   "areaServed": ["Old Bridge, NJ", "Matawan, NJ", "Marlboro, NJ", "Manalapan, NJ",
                                  "Monroe Township, NJ", "East Brunswick, NJ", "Sayreville, NJ", "Aberdeen, NJ"],
                   "offers": offers}
+        if p.get('about'):   # a page about a person, not a service for sale
+            svc_ld = {"@context": "https://schema.org", "@type": "AboutPage", "name": p['title'], "url": url, "description": p['desc'],
+                      "mainEntity": {"@type": "Person", "name": "Sandra Mordan", "alternateName": "Sandy Mordan",
+                                     "jobTitle": "Master Barber", "gender": "https://schema.org/Female",
+                                     "image": BASE + "/sandy-mordan.jpg", "knowsLanguage": ["en", "es"],
+                                     "sameAs": ["https://www.linkedin.com/in/sandy-mordan-a08013422"],
+                                     "worksFor": svc_ld["provider"]}}
         crumbs_ld = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
             {"@type": "ListItem", "position": 1, "name": "Home", "item": BASE + "/"},
             {"@type": "ListItem", "position": 2, "name": LABEL[p['slug']], "item": url}]}
@@ -579,6 +622,29 @@ def build():
                     '    <a class="btn btn-line" href="tel:+18482305995">Call or Text</a>')
         svc_head = 'Groomsmen Services' if p.get('wedding') else 'Services &amp; Pricing'
         svc_sub = 'Bookable online' if p.get('wedding') else 'Every price, every duration'
+        services = f'''<section id="services">
+  <h2 class="sec-head">{svc_head}</h2>
+  <p class="sec-sub">{svc_sub}</p>
+  <p class="responders">First responders get $5 off their total, every visit.</p>
+{chr(10).join(menu)}
+</section>'''
+        if p.get('about'):
+            bio = chr(10).join(f'      <p>{esc(b)}</p>' for b in p['bio'])
+            services = f'''<section id="meet">
+  <h2 class="sec-head">Meet Sandy</h2>
+  <p class="sec-sub">Master Barber &amp; Owner</p>
+  <div class="bio-wrap">
+    <figure class="bio-photo">
+      <picture><source srcset="/sandy-mordan.webp" type="image/webp"><img src="/sandy-mordan.jpg" alt="Sandy Mordan, female master barber and owner of Scissors by Sandy in Old Bridge, NJ" width="640" height="800" loading="lazy" decoding="async"></picture>
+    </figure>
+    <div class="bio">
+{bio}
+      <div class="sig-rule" aria-hidden="true"><span class="dia"></span></div>
+      <div class="sig">Sandra Mordan</div>
+      <div class="sig-title">Master Barber &amp; Owner</div>
+    </div>
+  </div>
+</section>'''
         page = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -642,12 +708,7 @@ def build():
 </header>
 
 <main id="main">
-{wed}<section id="services">
-  <h2 class="sec-head">{svc_head}</h2>
-  <p class="sec-sub">{svc_sub}</p>
-  <p class="responders">First responders get $5 off their total, every visit.</p>
-{chr(10).join(menu)}
-</section>
+{wed}{services}
 
 <section class="guide" id="guide">
   <h2 class="sec-head">{esc(gt)}</h2>

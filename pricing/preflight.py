@@ -333,7 +333,7 @@ if os.path.exists(hp):
 # Pages built by build_pages.py. Each one repeats prices, Booksy links and FAQ
 # answers, so each gets the same scrutiny as the homepage. A price change that
 # skipped build.py would leave a page quoting the old price: that fails here.
-PAGES=['haircuts','kids-haircuts','hot-towel-shaves','facials-and-treatments','weddings']
+PAGES=['haircuts','kids-haircuts','hot-towel-shaves','facials-and-treatments','weddings','meet-sandy']
 smx=open(os.path.join(SITE,'sitemap.xml')).read() if os.path.exists(os.path.join(SITE,'sitemap.xml')) else ''
 titles={}; descs={}
 for slug in PAGES:
@@ -359,7 +359,7 @@ for slug in PAGES:
         if not du or int(du.group(1))!=sv['minutes']: pf.append(f"{sv['name']} duration wrong")
         ds=re.search(r'data-service="([^"]+)"',a.group(0)) if a else None; hr=re.search(r'href="([^"]*)"',a.group(0)) if a else None
         if not ds or ds.group(1)!=sv['id'] or not hr or hr.group(1)!=want_href(sv): pf.append(f"{sv['name']} Book button opens the wrong service")
-    if '<div class="item">' not in g: pf.append("no services listed")
+    if slug!='meet-sandy' and '<div class="item">' not in g: pf.append("no services listed")
     # booking safety, same rules as the homepage
     if re.search(r'<iframe[^>]*booksy',g,re.I): pf.append("Booksy iframe")
     if [x for x in re.findall(r'<a [^>]*target="_blank"[^>]*>',g) if 'noopener' not in x]: pf.append("new-tab link without noopener")
@@ -384,7 +384,7 @@ for slug in PAGES:
     if slug!='haircuts' and 'Reuzel' in g: pf.append("mentions Reuzel — shave and facial products are not Reuzel")
     if re.search(r'extraction',g,re.I): pf.append("says 'extraction' — the facial copy says deep pore cleanse")
     if re.search(r'\b\d+\s+(Google\s+)?reviews\b',re.sub(r'<[^>]+>','',g),re.I): pf.append("shows a review count — say 'Rated 5.0 stars on Google'")
-    if '25+' in g or '25 years' in g: pf.append("repeats Sandy's years outside Meet Sandy")
+    if slug!='meet-sandy' and ('25+' in g or '25 years' in g): pf.append("repeats Sandy's years outside Meet Sandy")
     if 'G-76DN6KF3WB' not in g: pf.append("analytics missing")
     if 'Trouble booking online?' not in g: pf.append("booking-help line missing")
     # hours must be the homepage's hours
@@ -502,7 +502,10 @@ for nm,pg,url in indexable[1:]:
     if nm=='book': continue   # a checkout flow, not a service menu page
     gb=[json.loads(m_.group(1)) for m_ in re.finditer(r'<script type="application/ld\+json">(.*?)</script>',pg,re.S)]
     sv_=next((x for x in gb if x.get('@type')=='Service'),None); bc=next((x for x in gb if x.get('@type')=='BreadcrumbList'),None)
-    if not sv_ or (sv_.get('provider') or {}).get('@id')!=BASE+'/#barbershop': sd.append(f"{nm}: Service schema does not point at the shop's @id")
+    if nm=='meet-sandy':   # a page about Sandy: AboutPage > Person > worksFor the shop, not a Service
+        ab=next((x for x in gb if x.get('@type')=='AboutPage'),{}); who=ab.get('mainEntity') or {}
+        if who.get('@type')!='Person' or (who.get('worksFor') or {}).get('@id')!=BASE+'/#barbershop': sd.append("meet-sandy: AboutPage schema does not tie Sandy to the shop's @id")
+    elif not sv_ or (sv_.get('provider') or {}).get('@id')!=BASE+'/#barbershop': sd.append(f"{nm}: Service schema does not point at the shop's @id")
     if not bc or bc['itemListElement'][-1].get('item')!=url: sd.append(f"{nm}: breadcrumb schema missing or wrong")
 for x in sd: bad(x)
 if not sd: ok("schema: shop @id, WebSite name, and every service page linked back to the shop")

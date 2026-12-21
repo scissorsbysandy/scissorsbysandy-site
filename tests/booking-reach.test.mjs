@@ -19,7 +19,7 @@ const server = http.createServer((req, res) => {
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const U = `http://127.0.0.1:${server.address().port}`;
-const PAGES = ['/', '/haircuts/', '/kids-haircuts/', '/hot-towel-shaves/', '/facials-and-treatments/', '/weddings/', '/gift-certificates/', '/404.html'];
+const PAGES = ['/', '/haircuts/', '/kids-haircuts/', '/hot-towel-shaves/', '/facials-and-treatments/', '/weddings/', '/meet-sandy/', '/gift-certificates/', '/404.html'];
 
 const browser = await chromium.launch();
 let failures = 0;
