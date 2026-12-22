@@ -165,7 +165,7 @@ export async function lookupCertificate(raw, { store, bookingId = '', idem = '',
   const p = PRINTED(Number(serial.slice(4)));
   if (!p) return { serial, status: 'unknown' };
   const base = { serial, kind: 'printed', serviceId: p.serviceId,
-    serviceName: p.serviceId === MAJESTY ? 'The Majesty Hot Towel Shave' : p.serviceId === EXECUTIVE ? 'The Executive' : '' };
+    serviceName: p.serviceId === MAJESTY ? 'The Majesty Hot Towel Straight-Razor Shave' : p.serviceId === EXECUTIVE ? 'The Executive' : '' };
   // Sold at the shop and rung up as a Gift Certificate in Square (shopsales.mjs):
   // the service and the sale are on record, so Sandy has nothing to check.
   const sold = await store.get('printed/' + serial, { type: 'json' });

@@ -15,19 +15,19 @@ Google rejects that. The price has its own field.
 --- PACKAGES ---
 
 NAME:  The Sovereign
-DESC:  The Executive cut paired with The Majesty Hot Towel Shave.
+DESC:  The Executive cut paired with The Majesty Hot Towel Straight-Razor Shave.
 PRICE: Fixed  $120
 
 NAME:  The Regent
-DESC:  The Signature cut paired with The Majesty Hot Towel Shave.
+DESC:  The Signature cut paired with The Majesty Hot Towel Straight-Razor Shave.
 PRICE: Fixed  $115
 
 NAME:  The Ambassador
-DESC:  The Signature cut paired with The Royal Hot Towel Shave.
+DESC:  The Signature cut paired with The Royal Hot Towel Straight-Razor Shave.
 PRICE: Fixed  $95
 
 NAME:  The Officer
-DESC:  The Regiment cut paired with The Royal Hot Towel Shave.
+DESC:  The Regiment cut paired with The Royal Hot Towel Straight-Razor Shave.
 PRICE: Fixed  $90
 
 NAME:  The Gentleman
@@ -40,12 +40,12 @@ PRICE: Fixed  $80
 
 --- SIGNATURE SHAVES & BEARD ---
 
-NAME:  The Majesty Hot Towel Shave
-DESC:  Our most indulgent ritual. Facial steam, exfoliation, warm aromatic towels, a traditional straight-razor shave, and a customized mini facial to finish. Clients call it calming, soothing, and more than just a shave — you leave feeling brand new.
+NAME:  The Majesty Hot Towel Straight-Razor Shave
+DESC:  My most indulgent hot towel straight-razor shave: facial steam, exfoliation, warm aromatic towels, warm lather and a traditional straight razor, with a customized mini facial to finish. Clients call it calming, soothing, and more than just a shave — you leave feeling brand new.
 PRICE: Fixed  $75
 
-NAME:  The Royal Hot Towel Shave
-DESC:  A meticulously curated hot towel shave with beard trim. Warm towels and premium products prepare the skin for a traditional straight-razor shave, finished close and comfortable.
+NAME:  The Royal Hot Towel Straight-Razor Shave
+DESC:  A meticulously curated hot towel straight-razor shave with beard trim. Warm towels and premium products prepare the skin for a traditional straight razor, finished close and comfortable.
 PRICE: Fixed  $55
 
 NAME:  The Statesman Beard Shaping

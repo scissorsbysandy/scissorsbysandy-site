@@ -24,7 +24,7 @@ function memoryStore() {
 }
 const EXEC = 'G4JZOME4BD7FALXANU2OTDGK', MAJ = 'HI56BUDBSE5WKJFY33OUZBVJ', SIG = 'ERJFFGMXRX3B4SW6ZAKSN3X5', EAR = 'RJAFT6KQBA6Z2BCO7M5ZGPOS';
 const GV = (svc) => Object.keys(GIFT_FOR).find((k) => GIFT_FOR[k] === svc);
-const NAMES = { [EXEC]: 'The Executive', [MAJ]: 'The Majesty Hot Towel Shave', [SIG]: 'The Signature', [EAR]: 'Ear Waxing' };
+const NAMES = { [EXEC]: 'The Executive', [MAJ]: 'The Majesty Hot Towel Straight-Razor Shave', [SIG]: 'The Signature', [EAR]: 'Ear Waxing' };
 const serviceName = async (id) => NAMES[id] || '';
 
 // ---- reading the note ----
@@ -77,7 +77,7 @@ c = await lookupCertificate('SBS-024', { store });
 line = giftNoteLine({ cert: c, serviceId: SIG, serviceName: 'The Signature', price: 50 });
 check('one not on record still asks her to check', !c.recorded && c.serviceId === null && /check the number/.test(line));
 c = await lookupCertificate('SBS-005', { store });
-check('a recorded Majesty is still The Majesty', c.recorded && c.serviceId === MAJ && c.serviceName === 'The Majesty Hot Towel Shave');
+check('a recorded Majesty is still The Majesty', c.recorded && c.serviceId === MAJ && c.serviceName === 'The Majesty Hot Towel Straight-Razor Shave');
 
 // ---- the sweep ----
 store = memoryStore();
@@ -125,7 +125,7 @@ hand = await logByHand({ store: memoryStore(), serviceName, list: [{ serial: 'SB
 check('a number Sandy never printed is skipped', hand.length === 0);
 const s2 = memoryStore(); await logByHand({ store: s2, serviceName });
 c = await lookupCertificate('SBS-002', { store: s2 });
-line = giftNoteLine({ cert: c, serviceId: MAJ, serviceName: 'The Majesty Hot Towel Shave', price: 75 });
+line = giftNoteLine({ cert: c, serviceId: MAJ, serviceName: 'The Majesty Hot Towel Straight-Razor Shave', price: 75 });
 check('booking with SBS-002 shows it as recorded', c.recorded && c.serviceId === MAJ && !/check the number/.test(line), line);
 c = await lookupCertificate('SBS-023', { store: s2 });
 line = giftNoteLine({ cert: c, serviceId: c.serviceId, serviceName: c.serviceName, price: 80 });

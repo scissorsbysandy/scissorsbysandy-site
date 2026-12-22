@@ -26,7 +26,7 @@ let paid = false, linkBody = null;
 const square = async (path, opts = {}) => {
   if (path.startsWith('/v2/catalog/object/HI56')) return {
     object: { type: 'ITEM_VARIATION', id: MAJESTY, item_variation_data: { item_id: 'ITEM1', price_money: { amount: 7500, currency: 'USD' } } },
-    related_objects: [{ type: 'ITEM', id: 'ITEM1', item_data: { name: 'The Majesty Hot Towel Shave', product_type: 'APPOINTMENTS_SERVICE' } }],
+    related_objects: [{ type: 'ITEM', id: 'ITEM1', item_data: { name: 'The Majesty Hot Towel Straight-Razor Shave', product_type: 'APPOINTMENTS_SERVICE' } }],
   };
   if (path.startsWith('/v2/catalog/object/')) throw Object.assign(new Error('NOT_FOUND'), { status: 404 });
   if (path === '/v2/online-checkout/payment-links') { linkBody = opts.body; return { payment_link: { id: 'PL1', order_id: 'ORD1', url: 'https://square.link/u/abc' } }; }
@@ -55,7 +55,7 @@ const r = await createGift(BUY, { square, setup, store, site: 'https://scissorsb
 check('returns Square checkout page', r.url === 'https://square.link/u/abc' && isRef(r.ref), JSON.stringify(r));
 const li = linkBody?.order?.line_items?.[0];
 check('charges the price from Square, never from the page', li?.base_price_money?.amount === 7500, JSON.stringify(li));
-check('the sale reads as a gift certificate', li?.name === 'Gift certificate: The Majesty Hot Towel Shave' && li?.note === 'For Dad');
+check('the sale reads as a gift certificate', li?.name === 'Gift certificate: The Majesty Hot Towel Straight-Razor Shave' && li?.note === 'For Dad');
 check('order carries the reference', linkBody.order.reference_id === r.ref);
 check('no tip on a gift certificate', linkBody.checkout_options.allow_tipping === false);
 check('comes back to the gift page', linkBody.checkout_options.redirect_url === `https://scissorsbysandy.com/gift-certificates/?bought=${r.ref}`);
@@ -71,7 +71,7 @@ let s1 = await settle(r.ref, { square, store, mail });
 check('not paid yet: nothing sent', s1.paid === false && mails.length === 0);
 paid = true;
 const [a, b] = await Promise.all([settle(r.ref, { square, store, mail }), settle(r.ref, { square, store, mail })]);
-check('paid: page sees it', a.paid && b.paid && a.service === 'The Majesty Hot Towel Shave' && a.to === 'Dad');
+check('paid: page sees it', a.paid && b.paid && a.service === 'The Majesty Hot Towel Straight-Razor Shave' && a.to === 'Dad');
 check('emails go exactly once, even when page and sweep race', mails.length === 1, mails.length);
 check('the email has what Sandy needs', mails[0]?.kind === 'gift' && mails[0].gift.email === 'jane@example.com' && mails[0].gift.paidAmount === 7500 && mails[0].gift.message === 'For his birthday');
 check('the page never gets the email or phone back', !('email' in a) && !('phone' in a));
@@ -113,7 +113,7 @@ for (const name of Object.keys(CERT_TEXT)) {
   try { await renderCertificate({ serviceName: name, to: 'Christopher Montgomery-Alvarez', serial: 'SBS-W123', validThrough: 'September 30, 2028' }); } catch (e) { ok = false; console.log(e.message); }
   check(`certificate draws for ${name}, longest name and date`, ok);
 }
-const png = await renderCertificate({ serviceName: 'The Majesty Hot Towel Shave', to: 'Dad', serial: 'SBS-W001', validThrough: 'December 2, 2028' });
+const png = await renderCertificate({ serviceName: 'The Majesty Hot Towel Straight-Razor Shave', to: 'Dad', serial: 'SBS-W001', validThrough: 'December 2, 2028' });
 check('certificate is the approved size, 1933 x 1195', png.readUInt32BE(16) === 1933 && png.readUInt32BE(20) === 1195);
 const pdf = await certificatePdf(png);
 const { PDFDocument } = await import('pdf-lib');

@@ -81,7 +81,7 @@ PAGES = [
       ("Is a wash included?", "Yes. Every haircut on my menu includes a wash."),
       ("What makes The Executive different?", f"It's cut entirely with shears, no clippers and no guards, with every line judged by eye. That takes longer, about {M('executive')}, and the result grows out softer and sits more naturally."),
       ("Do you cut children's hair?", "Yes. The Royal Roots is a wash and cut for my youngest gentlemen, ages 12 and under. Patient, unhurried, and taken as seriously as any cut in the chair."),
-      ("Can I add a shave or beard work to my cut?", f"Yes. My packages pair a cut with a hot towel shave or beard shaping for less than booking them separately, from {P('gentleman')} to {P('sovereign')}. You'll find them on the hot towel shaves page."),
+      ("Can I add a shave or beard work to my cut?", f"Yes. My packages pair a cut with a hot towel straight-razor shave or beard shaping for less than booking them separately, from {P('gentleman')} to {P('sovereign')}. You'll find them on the hot towel shaves page."),
       ("Do you cut curly hair?", "Yes. Curls and waves need a patient hand. I look at how your hair falls and springs before I take length off, so the shape sits right once it's dry, whether that's a scissor cut on top or a fade on the sides."),
     ],
     more=['kids-haircuts', 'hot-towel-shaves', 'facials-and-treatments', 'weddings'],
@@ -113,15 +113,15 @@ PAGES = [
   ),
   dict(
     slug='hot-towel-shaves', guide_sub='A quick guide', nav='Shaves',
-    title="Hot Towel & Straight Razor Shaves in Old Bridge, NJ",
-    desc="Traditional straight razor hot towel shaves and beard shaping in a private one-chair barber suite in Old Bridge, NJ. The Royal, The Majesty and The Statesman.",
-    h1="Hot Towel & Straight Razor Shaves", where="Old Bridge, NJ",
+    title="Hot Towel Straight-Razor Shaves in Old Bridge, NJ",
+    desc="Hot towel straight-razor shaves and beard shaping in a private one-chair barber suite in Old Bridge, NJ. The Royal, The Majesty and The Statesman.",
+    h1="Hot Towel Straight-Razor Shaves", where="Old Bridge, NJ",
     tag="The Majesty · The Royal · The Statesman",
-    intro="A real hot towel shave needs time, and in my suite there's nobody waiting behind you. Warm towels soften the beard, the straight razor does the rest, and you walk out feeling better than when you came in.",
+    intro="A real hot towel straight-razor shave needs time, and in my suite there's nobody waiting behind you. Warm towels soften the beard, the straight razor does the rest, and you walk out feeling better than when you came in.",
     groups=[("Shaves & Beard", ['majesty','royal','statesman'], None),
             ("Pair It With a Cut", ['sovereign','regent','ambassador','officer','gentleman'], None)],
     # real shop photos beside the service they show (files in site/photos/, 480w + larger width)
-    pics={'majesty': ('majesty-straight-razor-shave-old-bridge-nj', 960, "Sandy giving The Majesty Hot Towel Shave with a straight razor in her private suite in Old Bridge, NJ"),
+    pics={'majesty': ('majesty-straight-razor-shave-old-bridge-nj', 960, "Sandy giving The Majesty Hot Towel Straight-Razor Shave in her private suite in Old Bridge, NJ"),
           'royal': ('straight-razor-shave-old-bridge-nj', 960, "Straight razor shave in Sandy's private barber suite in Old Bridge, NJ"),
           'statesman': ('beard-shaping-clippers-old-bridge-nj', 960, "Beard shaped with clippers during The Statesman Beard Shaping")},
     # same order as the guide cards below
@@ -135,7 +135,7 @@ PAGES = [
     ]),
     quotes=["Jon D."],
     faq=[
-      ("What's the difference between The Royal and The Majesty?", f"The Royal is a traditional straight razor shave with warm towels, premium products and a beard trim, in {M('royal')}. The Majesty is the longer ritual, {M('majesty')}: facial steam, exfoliation, warm aromatic towels and a straight razor shave, finished with a customized mini facial. The beard trim comes with The Royal only."),
+      ("What's the difference between The Royal and The Majesty?", f"The Royal is a hot towel straight-razor shave with warm towels, premium products and a beard trim, in {M('royal')}. The Majesty is the longer ritual, {M('majesty')}: facial steam, exfoliation, warm aromatic towels and a straight razor shave, finished with a customized mini facial. The beard trim comes with The Royal only."),
       ("I want to keep my beard. What should I book?", "The Statesman. It's full beard sculpting and detailing with clippers and a hot towel, shaped to your face, with no straight razor."),
       ("Can I get a shave and a haircut together?", f"Yes. The packages pair a cut with a shave or beard shaping for less than booking each on its own, from {P('gentleman')} for The Gentleman to {P('sovereign')} for The Sovereign."),
     ],
@@ -174,7 +174,7 @@ PAGES = [
     groups=[("Book Your Own Appointment", ['gentleman','ambassador'], "Wedding party rate: $10 off each when three or more of you book for the same wedding.")],
     guide=("The groom's timeline", [
         ("4 to 6 weeks out", "Consultation and trial cut. We settle the style and the timing together."),
-        ("2 to 5 days before", "Wedding-week visit: your cut, The Majesty Hot Towel Shave or The Statesman for a beard, and a Scalp Treatment."),
+        ("2 to 5 days before", "Wedding-week visit: your cut, The Majesty Hot Towel Straight-Razor Shave or The Statesman for a beard, and a Scalp Treatment."),
         ("The day before", "A quick touch-up of the neckline and edges, so everything is crisp for the photos."),
     ]),
     quotes=["Ross M."],
@@ -230,10 +230,10 @@ YT_UPLOADED = "2026-11-06T13:31:23Z"
 GIFT = dict(
     slug='gift-certificates',
     title="Barber Gift Certificates, Old Bridge NJ | Scissors by Sandy",
-    desc="A haircut or hot towel shave as a gift, or a dollar amount toward any service. Bought online or by call or text, ready to print or forward. Old Bridge, NJ.",
+    desc="Give a haircut or hot towel straight-razor shave, or a dollar amount toward any service. Buy online or by phone, ready to print or forward. Old Bridge, NJ.",
     h1="Gift Certificates", where="Old Bridge, NJ",
     tag="For a service or a dollar amount",
-    intro="A haircut or a hot towel shave is a gift that gets used. I make each certificate for the service you choose, or for a dollar amount they can put toward anything on my menu, with their name on it, ready to print or forward.",
+    intro="A haircut or a hot towel straight-razor shave is a gift that gets used. I make each certificate for the service you choose, or for a dollar amount they can put toward anything on my menu, with their name on it, ready to print or forward.",
     steps=[
         ("Choose a service or an amount", "Any service on my menu or a package, or a dollar amount from $20 to $1,000 they can put toward anything. Not sure? Tell me who it's for and I'll help you pick."),
         ("Buy it here, or call or text me", "Pay online on this page and give me the name to put on it. Or call or text (848) 230-5995."),
@@ -241,7 +241,7 @@ GIFT = dict(
         ("They book when they're ready", "Online at scissorsbysandy.com, or by call or text. It's valid for two years from purchase."),
     ],
     ideas=[
-        ("A hot towel shave", f"The Majesty, {M('majesty')}, {P('majesty')}. The Royal, {M('royal')}, {P('royal')}.", 'hot-towel-shaves', "About the shaves"),
+        ("A hot towel straight-razor shave", f"The Majesty, {M('majesty')}, {P('majesty')}. The Royal, {M('royal')}, {P('royal')}.", 'hot-towel-shaves', "About the shaves"),
         ("A haircut", f"The Executive {P('executive')}, The Signature {P('signature')}, The Fresh Fade {P('freshfade')}, The Regiment {P('regiment')}.", 'haircuts', "About the cuts"),
         ("A cut and a shave", f"The packages pair the two, from {P('gentleman')} to {P('sovereign')}.", 'hot-towel-shaves', "About the packages"),
         ("A treatment", f"Mini Facial {P('minifacial')}. Scalp Treatment {P('scalp')}.", 'facials-and-treatments', "About the treatments"),
@@ -359,7 +359,7 @@ LABEL = {'haircuts': "Haircuts", 'kids-haircuts': "Kids' Haircuts", 'hot-towel-s
          'facials-and-treatments': "Facials & Treatments", 'weddings': "Weddings"}
 BLURB = {'haircuts': "Scissor cuts, fades, crew cuts and kids' cuts, every one with a wash.",
          'kids-haircuts': "A wash and a patient, unhurried cut for ages 12 and under.",
-         'hot-towel-shaves': "Straight razor shaves, beard shaping, and cut and shave packages.",
+         'hot-towel-shaves': "Hot towel straight-razor shaves, beard shaping, and cut and shave packages.",
          'facials-and-treatments': "The 30-minute mini facial, scalp treatment and waxing.",
          'weddings': "A trial cut, a wedding-week visit and a day-before touch-up."}
 LABEL['gift-certificates'] = "Gift Certificates"
@@ -804,7 +804,7 @@ def build():
             {"@type": "ListItem", "position": 1, "name": "Home", "item": BASE + "/"},
             {"@type": "ListItem", "position": 2, "name": "Gift Certificates", "item": gurl}]},
         {"@context": "https://schema.org", "@type": "VideoObject", "name": "The Gift He'll Actually Use: Scissors by Sandy Gift Certificates",
-         "description": "A short film about giving a hot towel shave or a haircut at Scissors by Sandy, a private one-chair barber suite in Old Bridge, NJ.",
+         "description": "A short film about giving a hot towel straight-razor shave or a haircut at Scissors by Sandy, a private one-chair barber suite in Old Bridge, NJ.",
          "thumbnailUrl": BASE + "/gift-video-poster.webp", "uploadDate": YT_UPLOADED, "duration": "PT23S",
          "embedUrl": f"https://www.youtube.com/embed/{YT_ID}", "contentUrl": f"https://www.youtube.com/watch?v={YT_ID}"},
         {"@context": "https://schema.org", "@type": "FAQPage",
@@ -877,8 +877,8 @@ def build():
   <h2 class="sec-head">The Certificate</h2>
   <p class="sec-sub">A service or an amount, with their name on it</p>
   <figure class="cert-hero">
-    <img src="/gift-certificate-majesty.webp?v=2" alt="Scissors by Sandy gift certificate for The Majesty Hot Towel Shave, made out to The Groom" width="1200" height="742" decoding="async">
-    <figcaption>The Majesty Hot Towel Shave. Printed certificates like this one are ready at the shop.</figcaption>
+    <img src="/gift-certificate-majesty.webp?v=2" alt="Scissors by Sandy gift certificate for The Majesty Hot Towel Straight-Razor Shave, made out to The Groom" width="1200" height="742" decoding="async">
+    <figcaption>The Majesty Hot Towel Straight-Razor Shave. Printed certificates like this one are ready at the shop.</figcaption>
   </figure>
   <div class="cert-pair">
     <figure>
@@ -953,7 +953,7 @@ def build():
   <h2 class="sec-head">The Gift He&rsquo;ll Actually Use</h2>
   <p class="sec-sub">A short film from the suite</p>
   <a class="yt" href="https://www.youtube.com/watch?v={YT_ID}" target="_blank" rel="noopener" data-yt="{YT_ID}" aria-label="Play the film: The Gift He&rsquo;ll Actually Use">
-    <img src="/gift-video-poster.webp" alt="Sandy giving a hot towel shave, the opening of the Scissors by Sandy gift certificate film" width="1280" height="720" loading="lazy" decoding="async">
+    <img src="/gift-video-poster.webp" alt="Sandy giving a hot towel straight-razor shave, the opening of the Scissors by Sandy gift certificate film" width="1280" height="720" loading="lazy" decoding="async">
     <span class="yt-play" aria-hidden="true"></span>
   </a>
   <script>
@@ -1096,7 +1096,7 @@ def build():
     # homepage hours, so an assistant never quotes a price the site doesn't.
     L = ["# Scissors by Sandy", "",
          "> A private one-chair barber shop in Old Bridge, New Jersey, woman-owned and run by female master barber "
-         "Sandra (Sandy) Mordan. English and Spanish spoken (se habla español). Men's and kids' haircuts, traditional hot towel shaves, beard shaping, "
+         "Sandra (Sandy) Mordan. English and Spanish spoken (se habla español). Men's and kids' haircuts, hot towel straight-razor shaves, beard shaping, "
          "facials, scalp treatments, waxing and wedding packages. By appointment only.", "",
          "## Key facts", "",
          "- Address: The Shoppes at Old Bridge, 3813 US 9 North, Suite 101, Old Bridge, NJ 08857",

@@ -150,11 +150,7 @@
     src:url(/fonts/cormorant-garamond-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
   @font-face{font-family:'Jost';font-style:normal;font-weight:100 900;font-display:swap;
     src:url(/fonts/jost-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-  /* Stand-in fonts. Until the two real fonts arrive (a fraction of a second), the
-     browser shows a font already on the device. Cormorant and Jost are narrower
-     than those, so text wrapped onto extra lines and then snapped back, which made
-     the page jump. Each stand-in is scaled to the real font's width (measured from
-     the font files), so lines break in the same places before and after. */
+  /* Stand-in fonts, scaled to match the real ones so text does not re-wrap when they arrive */
   @font-face{font-family:'CG-Georgia';src:local('Georgia');size-adjust:91%;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
   @font-face{font-family:'CG-Times';src:local('Times New Roman'),local('Liberation Serif'),local('Tinos');size-adjust:97%;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
   @font-face{font-family:'CG-NotoSerif';src:local('Noto Serif');size-adjust:86%;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
@@ -296,6 +292,7 @@
     font-style:italic;font-size:1.05rem;letter-spacing:.04em;color:var(--ink-soft)}
   .item-line{display:flex;align-items:baseline;gap:.9rem}
   .item-name{font-family:var(--serif);font-weight:600;font-size:1.3rem;letter-spacing:.08em;white-space:nowrap;color:var(--ink)}
+  @media (max-width:640px){ .item-line{flex-wrap:nowrap!important} .item-name{white-space:normal;text-wrap:balance;flex:0 1 auto;line-height:1.3} .item-price{flex:none;margin-left:auto} } /* the two shave names wrap on phones */
   .leader{flex:1;border-bottom:2px dotted rgba(162,126,60,.55);transform:translateY(-4px)}
   .item-price{font-family:var(--serif);font-weight:600;font-size:1.3rem;color:var(--ink)}
   .item p{color:var(--ink-soft);font-size:.98rem;max-width:60ch;margin-top:.45rem}
@@ -517,11 +514,7 @@
   /* On the narrowest phones the promo bar and the menu each wrap to two rows,
      which made the fixed header taller than the space the hero left for it and
      clipped the top of the emblem. */
-  /* The header is sticky, so it takes its own space and the hero no longer has to
-     guess how tall it is. Before this, the hero's top padding was a fixed number
-     that had to clear a floating header whose height changes whenever the promo
-     bar or the menu wraps; on some phones the gap was 16px and on the narrowest
-     the emblem was clipped. These rules come last so they win. */
+  /* sticky header: takes its own space, so the hero needs no fixed top padding */
   .topstack{position:sticky}
   .hero{padding-top:6.4rem}
   @media (max-width:900px){ .hero{padding-top:5rem} }
@@ -532,14 +525,7 @@
     .topstack{display:contents}
     .topstack nav{position:sticky;top:0;z-index:50}
   }
-  /* ---- the header's height must not depend on which font has loaded ----
-     The header sits in the page flow. If the stand-in font wraps the menu or the
-     gold bar onto one more line than the real font does, everything below jumps
-     when the real font arrives (Google measured a 0.18 layout shift on the first
-     build of this, which it rates "poor"). So nothing in the header is allowed
-     to wrap on its own: on wide screens the gold bar is one line; on phones and
-     tablets it is two fixed lines, and the menu is one row whose type scales
-     with the screen (two fixed rows on the narrowest phones). */
+  /* header height must not depend on which font has loaded, or the page jumps */
   .promo-bar{flex-wrap:nowrap;white-space:nowrap;overflow:hidden;gap:0}
   @media (max-width:1199px){ .promo-x{display:none} }
   @media (max-width:900px){
@@ -882,7 +868,7 @@
       <p class="wed-meta">Three visits &middot; about 2 hr 50 min in all</p>
       <ul>
         <li><b>Consultation and trial cut,</b> 4 to 6 weeks out (45 min). We settle the style and the timing together.</li>
-        <li><b>Wedding-week visit,</b> 2 to 5 days before (about 1 hr 50 min): your cut, The Majesty Hot Towel Shave or The Statesman for a beard, and a Scalp Treatment.</li>
+        <li><b>Wedding-week visit,</b> 2 to 5 days before (about 1 hr 50 min): your cut, The Majesty Hot Towel Straight-Razor Shave or The Statesman for a beard, and a Scalp Treatment.</li>
         <li><b>Day-before touch-up</b> (15 min): neckline and edges, so everything is crisp for the photos.</li>
         <li>A styling product to take home, with notes for styling on the morning.</li>
       </ul>
@@ -893,7 +879,7 @@
       <p class="wed-meta">Each &middot; 70 min</p>
       <ul>
         <li><b>The Gentleman, $80:</b> The Signature cut with The Statesman beard shaping.</li>
-        <li><b>The Ambassador, $95:</b> The Signature cut with The Royal Hot Towel Shave.</li>
+        <li><b>The Ambassador, $95:</b> The Signature cut with The Royal Hot Towel Straight-Razor Shave.</li>
         <li><b>Wedding party rate:</b> $10 off each when three or more of you book for the same wedding.</li>
       </ul>
       <p class="wed-note">Ring bearer? The Royal Roots is $40 for ages 12 and under.</p>
@@ -929,7 +915,7 @@
       <div class="item">
       <div class="item-line"><span class="item-name">The Ambassador</span><span class="leader" aria-hidden="true"></span><span class="item-price">$95</span></div>
       <p class="item-dur">70 min <span class="item-save">Save $10</span></p>
-      <p>The Signature cut paired with The Royal Hot Towel Shave.</p>
+      <p>The Signature cut paired with The Royal Hot Towel Straight-Razor Shave.</p>
       <a class="book-link" data-booksy data-service="ambassador" href="/book.html?service=ambassador">Book this service &rarr;</a>
     </div>
     </div>
@@ -941,7 +927,7 @@
   <p class="sec-sub">Planned with you, timed for the photos</p>
   <div class="guide-grid">
     <div><h3>4 to 6 weeks out</h3><p>Consultation and trial cut. We settle the style and the timing together.</p></div>
-    <div><h3>2 to 5 days before</h3><p>Wedding-week visit: your cut, The Majesty Hot Towel Shave or The Statesman for a beard, and a Scalp Treatment.</p></div>
+    <div><h3>2 to 5 days before</h3><p>Wedding-week visit: your cut, The Majesty Hot Towel Straight-Razor Shave or The Statesman for a beard, and a Scalp Treatment.</p></div>
     <div><h3>The day before</h3><p>A quick touch-up of the neckline and edges, so everything is crisp for the photos.</p></div>
   </div>
 </section>
@@ -1009,7 +995,7 @@
   <div class="more-grid">
     <a href="/haircuts/"><b>Haircuts</b><span>Scissor cuts, fades, crew cuts and kids' cuts, every one with a wash.</span></a>
     <a href="/kids-haircuts/"><b>Kids' Haircuts</b><span>A wash and a patient, unhurried cut for ages 12 and under.</span></a>
-    <a href="/hot-towel-shaves/"><b>Hot Towel Shaves</b><span>Straight razor shaves, beard shaping, and cut and shave packages.</span></a>
+    <a href="/hot-towel-shaves/"><b>Hot Towel Shaves</b><span>Hot towel straight-razor shaves, beard shaping, and cut and shave packages.</span></a>
     <a href="/facials-and-treatments/"><b>Facials &amp; Treatments</b><span>The 30-minute mini facial, scalp treatment and waxing.</span></a>
   </div>
 </section>

@@ -87,7 +87,7 @@
             "executive",
             "majesty"
           ],
-          "desc": "The Executive cut paired with The Majesty Hot Towel Shave.",
+          "desc": "The Executive cut paired with The Majesty Hot Towel Straight-Razor Shave.",
           "variantId": "22331854"
         },
         {
@@ -101,7 +101,7 @@
             "signature",
             "majesty"
           ],
-          "desc": "The Signature cut paired with The Majesty Hot Towel Shave.",
+          "desc": "The Signature cut paired with The Majesty Hot Towel Straight-Razor Shave.",
           "variantId": "22331856"
         },
         {
@@ -115,7 +115,7 @@
             "signature",
             "royal"
           ],
-          "desc": "The Signature cut paired with The Royal Hot Towel Shave.",
+          "desc": "The Signature cut paired with The Royal Hot Towel Straight-Razor Shave.",
           "variantId": "22331859"
         },
         {
@@ -129,7 +129,7 @@
             "regiment",
             "royal"
           ],
-          "desc": "The Regiment cut paired with The Royal Hot Towel Shave.",
+          "desc": "The Regiment cut paired with The Royal Hot Towel Straight-Razor Shave.",
           "variantId": "22331878"
         },
         {
@@ -172,20 +172,20 @@
       "services": [
         {
           "id": "majesty",
-          "name": "The Majesty Hot Towel Shave",
+          "name": "The Majesty Hot Towel Straight-Razor Shave",
           "price": 75,
           "prev_price": 70,
           "minutes": 45,
-          "desc": "Our most indulgent ritual. Facial steam, exfoliation, warm aromatic towels, a traditional straight-razor shave, and a customized mini facial to finish. Clients call it calming, soothing, and more than just a shave &mdash; you leave feeling brand new.",
+          "desc": "My most indulgent hot towel straight-razor shave: facial steam, exfoliation, warm aromatic towels, warm lather and a traditional straight razor, with a customized mini facial to finish. Clients call it calming, soothing, and more than just a shave &mdash; you leave feeling brand new.",
           "variantId": "21617198"
         },
         {
           "id": "royal",
-          "name": "The Royal Hot Towel Shave",
+          "name": "The Royal Hot Towel Straight-Razor Shave",
           "price": 55,
           "prev_price": 50,
           "minutes": 30,
-          "desc": "A meticulously curated hot towel shave with beard trim. Warm towels and premium products prepare the skin for a traditional straight-razor shave, finished close and comfortable.",
+          "desc": "A meticulously curated hot towel straight-razor shave with beard trim. Warm towels and premium products prepare the skin for a traditional straight razor, finished close and comfortable.",
           "variantId": "21617202"
         },
         {
