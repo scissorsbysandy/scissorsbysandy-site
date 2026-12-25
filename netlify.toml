@@ -12,6 +12,15 @@
 [build.processing.html]
   pretty_urls = false
 
+# /book (no .html) still answers with the booking page, so Google kept it as a
+# second address beside /book.html (Search Console, Dec 2026: 37 impressions on
+# /book). Send it to the one real address. Anything after the ? is carried over.
+[[redirects]]
+  from = "/book"
+  to = "/book.html"
+  status = 301
+  force = true
+
 # scissorsbysandy.com/pay: the short address Sandy gives a client in the chair.
 # Opens the booking page ready to pay for today's visit.
 [[redirects]]

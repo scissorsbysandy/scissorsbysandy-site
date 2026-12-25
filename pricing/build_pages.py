@@ -877,20 +877,20 @@ def build():
   <h2 class="sec-head">The Certificate</h2>
   <p class="sec-sub">A service or an amount, with their name on it</p>
   <figure class="cert-hero">
-    <img src="/gift-certificate-majesty.webp?v=2" alt="Scissors by Sandy gift certificate for The Majesty Hot Towel Straight-Razor Shave, made out to The Groom" width="1200" height="742" decoding="async">
+    <img src="/gift-certificate-majesty.webp?v=2" srcset="/gift-certificate-majesty-720.webp 720w, /gift-certificate-majesty.webp?v=2 1200w" sizes="(max-width:820px) 92vw, 760px" alt="Scissors by Sandy gift certificate for The Majesty Hot Towel Straight-Razor Shave, made out to The Groom" width="1200" height="742" decoding="async">
     <figcaption>The Majesty Hot Towel Straight-Razor Shave. Printed certificates like this one are ready at the shop.</figcaption>
   </figure>
   <div class="cert-pair">
     <figure>
-      <img src="/gift-certificate-executive.webp?v=2" alt="Gift certificate for The Executive haircut, made out to Dad" width="1200" height="742" loading="lazy" decoding="async">
+      <img src="/gift-certificate-executive.webp?v=2" srcset="/gift-certificate-executive-720.webp 720w, /gift-certificate-executive.webp?v=2 1200w" sizes="(max-width:900px) min(92vw, 520px), 360px" alt="Gift certificate for The Executive haircut, made out to Dad" width="1200" height="742" loading="lazy" decoding="async">
       <figcaption>The Executive, made out to Dad.</figcaption>
     </figure>
     <figure>
-      <img src="/gift-certificate-sovereign.webp?v=2" alt="Gift certificate for The Sovereign cut and shave package, made out to Grandpa" width="1200" height="742" loading="lazy" decoding="async">
+      <img src="/gift-certificate-sovereign.webp?v=2" srcset="/gift-certificate-sovereign-720.webp 720w, /gift-certificate-sovereign.webp?v=2 1200w" sizes="(max-width:900px) min(92vw, 520px), 360px" alt="Gift certificate for The Sovereign cut and shave package, made out to Grandpa" width="1200" height="742" loading="lazy" decoding="async">
       <figcaption>The Sovereign, a cut and shave package, made out to Grandpa.</figcaption>
     </figure>
     <figure>
-      <img src="/gift-certificate-amount.webp" alt="Gift certificate for $100 toward any haircut, shave or treatment, made out to My Brother" width="1200" height="742" loading="lazy" decoding="async">
+      <img src="/gift-certificate-amount.webp" srcset="/gift-certificate-amount-720.webp 720w, /gift-certificate-amount.webp 1200w" sizes="(max-width:900px) min(92vw, 520px), 360px" alt="Gift certificate for $100 toward any haircut, shave or treatment, made out to My Brother" width="1200" height="742" loading="lazy" decoding="async">
       <figcaption>$100 toward anything on my menu, made out to My Brother.</figcaption>
     </figure>
   </div>

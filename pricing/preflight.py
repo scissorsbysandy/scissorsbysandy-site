@@ -175,6 +175,8 @@ need=['index.html','sitemap.xml','robots.txt','_headers','og-image.jpg',
       'sandy-mordan.jpg','sandy-mordan.webp',
       'fonts/cormorant-garamond-latin.woff2','fonts/jost-latin.woff2','404.html','llms.txt',
       'gift-certificate-majesty.webp','gift-certificate-executive.webp','gift-certificate-sovereign.webp',
+      'gift-certificate-majesty-720.webp','gift-certificate-executive-720.webp','gift-certificate-sovereign-720.webp',
+      'gift-certificate-amount.webp','gift-certificate-amount-720.webp',
       'gift-video-poster.webp','favicon.ico','book.html','manifest.webmanifest','sw.js']
 for f in need:
     if not os.path.exists(os.path.join(SITE,f)): bad(f"missing file: {f}")
@@ -189,6 +191,12 @@ if re.search(r'\[build\.processing\.html\][^\[]*pretty_urls\s*=\s*false',_toml):
     ok("Netlify serves links exactly as written (Pretty URLs off), so each page has one address")
 else:
     bad("netlify.toml must set [build.processing.html] pretty_urls = false, or Netlify rewrites /book.html links to /book and splits the booking page in two")
+# /book with no .html also answers with the booking page. Without a redirect
+# Google keeps it as a second address (Search Console showed both, Dec 2026).
+if re.search(r'from\s*=\s*"/book"\s*\n\s*to\s*=\s*"/book\.html"\s*\n\s*status\s*=\s*301\s*\n\s*force\s*=\s*true',_toml):
+    ok("/book redirects to /book.html, so the booking page has one address")
+else:
+    bad("netlify.toml must 301 /book to /book.html (force = true), or Google indexes the booking page twice")
 # Every page a person can land on carries the shop's icon. Without one the
 # browser asks for /favicon.ico on its own, and search results show a blank.
 _noicon=[f for f in ['index.html','book.html','404.html']+[d+'/index.html' for d in sorted(os.listdir(SITE))
